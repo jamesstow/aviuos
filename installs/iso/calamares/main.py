@@ -1,0 +1,163 @@
+#!/usr/bin/env python3
+#
+# Calamares job: install this machine as a flake in /etc/nix-config that
+# follows the aviuos base on GitHub, instead of the stock job's standalone
+# /etc/nixos.
+#
+# Calamares' earlier pages have already partitioned and mounted the target and
+# collected the user's answers in globalstorage. This job turns those answers
+# into machine.json, generates the hardware configuration, then hands both
+# (and the base repo from the "Base configuration" page) to aviuos-install, a
+# privileged script (see hosts/installer/configuration.nix) which lays out the
+# flake and runs nixos-install --flake.
+#
+# Helpers are borrowed from the stock nixos job shipped alongside this one
+# (btrfs subvolume fix, nix progress parsing, proxy passthrough), so they keep
+# up with upstream instead of being copied here.
+
+import importlib.util
+import json
+import os
+import subprocess
+import tempfile
+
+import libcalamares
+
+# Replaced at build time with the store path of the install script.
+AVIUOS_INSTALL = "@aviuosInstall@"
+
+_spec = importlib.util.spec_from_file_location(
+    "nixos_stock",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "nixos", "main.py"),
+)
+stock = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(stock)
+
+INSTALL_PROGRESS_START = 0.1
+INSTALL_PROGRESS_END = 1.0
+
+# Console keymaps for layouts whose name differs from the X11 one.
+CONSOLE_KEYMAPS = {"gb": "uk"}
+
+status = "Configuring NixOS"
+
+
+def pretty_name():
+    return "Installing aviuos NixOS"
+
+
+def pretty_status_message():
+    return status
+
+
+def machine_settings(gs):
+    """The installer's answers, as written to installs/<hostname>/machine.json."""
+    bootloader = gs.value("bootLoader")
+    layout = gs.value("keyboardLayout") or "us"
+
+    locale = "en_US.UTF-8"
+    locale_conf = gs.value("localeConf")
+    if locale_conf is not None and locale_conf.get("LANG"):
+        locale = locale_conf["LANG"].split("/")[0]
+
+    timezone = "UTC"
+    if gs.value("locationRegion") and gs.value("locationZone"):
+        timezone = "{}/{}".format(gs.value("locationRegion"), gs.value("locationZone"))
+
+    console = gs.value("keyboardVConsoleKeymap")
+    console = console.strip() if console else CONSOLE_KEYMAPS.get(layout, layout)
+
+    # Encrypted swap: nixos-generate-config misses it, so the host config adds
+    # it to the initrd from this list.
+    encrypted_swap = [
+        {"name": p["luksMapperName"], "uuid": p["uuid"]}
+        for p in gs.value("partitions")
+        if p.get("claimed") is True
+        and p.get("fsName") in ("luks", "luks2")
+        and p.get("device") is not None
+        and p.get("fs") == "linuxswap"
+    ]
+
+    version = subprocess.getoutput("nixos-version")
+
+    return {
+        "hostname": gs.value("hostname") or "nixos",
+        "username": gs.value("username"),
+        "fullname": gs.value("fullname") or gs.value("username"),
+        "timezone": timezone,
+        "locale": locale,
+        "keyboardLayout": layout,
+        "keyboardVariant": gs.value("keyboardVariant") or "",
+        "consoleKeyMap": console,
+        "firmware": "efi" if gs.value("firmwareType") == "efi" else "bios",
+        "bootDevice": "nodev" if bootloader is None else bootloader["installPath"],
+        "encryptedSwap": encrypted_swap,
+        "stateVersion": ".".join(version.split(".")[:2])[:5],
+    }
+
+
+def run():
+    global status
+    gs = libcalamares.globalstorage
+    root = gs.value("rootMountPoint")
+    libcalamares.job.setprogress(0.01)
+
+    if not gs.value("username"):
+        return ("No user account", "The users page did not record a username.")
+
+    machine = machine_settings(gs)
+
+    status = "Detecting hardware"
+    libcalamares.job.setprogress(0.05)
+    try:
+        hardware = subprocess.check_output(
+            ["pkexec", "nixos-generate-config", "--root", root, "--show-hardware-config"],
+            stderr=subprocess.PIPE,
+        ).decode("utf8")
+    except subprocess.CalledProcessError as e:
+        return ("nixos-generate-config failed", e.stderr.decode("utf8"))
+    hardware = stock.fix_btrfs_subvolumes(hardware, gs.value("partitions"))
+
+    workdir = tempfile.mkdtemp(prefix="aviuos-install-")
+    machine_file = os.path.join(workdir, "machine.json")
+    hardware_file = os.path.join(workdir, "hardware-configuration.nix")
+    with open(machine_file, "w") as f:
+        json.dump(machine, f, indent=2)
+        f.write("\n")
+    with open(hardware_file, "w") as f:
+        f.write(hardware)
+
+    status = "Installing NixOS"
+    libcalamares.job.setprogress(INSTALL_PROGRESS_START)
+
+    # From the "Base configuration" page; empty means the default.
+    base_repo = gs.value("aviuos_base_repo") or ""
+
+    cmd = ["pkexec"] + stock.generateProxyStrings() + [
+        AVIUOS_INSTALL, root, machine_file, hardware_file, base_repo,
+    ]
+    progress = stock.NixProgress()
+    output = ""
+    try:
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        for raw in proc.stdout:
+            line = raw.decode("utf-8", errors="replace")
+            was_json = progress.handle(line)
+            if not was_json:
+                output += line
+                libcalamares.utils.debug("aviuos-install: {}".format(line.rstrip()))
+            for log_line in progress.log_messages:
+                output += log_line + "\n"
+                libcalamares.utils.debug("nixos-install: {}".format(log_line))
+            progress.log_messages.clear()
+            libcalamares.job.setprogress(
+                INSTALL_PROGRESS_START
+                + progress.fraction * (INSTALL_PROGRESS_END - INSTALL_PROGRESS_START)
+            )
+        if proc.wait() != 0:
+            return ("Installation failed", output[-8000:])
+    except Exception as e:
+        return ("Installation failed", "{}\n\n{}".format(e, output[-8000:]))
+
+    libcalamares.job.setprogress(INSTALL_PROGRESS_END)
+    return None

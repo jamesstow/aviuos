@@ -1,0 +1,34 @@
+// Workspace settings for the Nix IDE extension (jnoortheen.nix-ide).
+//
+// The language server, formatter and linter come from the devenv shell (see
+// devenv.nix), so they are versioned with the repo instead of installed
+// globally. .devenv/profile/bin is the stable symlink devenv keeps for the
+// current shell, so VS Code finds them however it was started. The extension
+// does NOT expand ${workspaceFolder} here — it passes serverPath straight to
+// exec — hence the absolute paths. Plain "nil"/"nixfmt" works too, but only
+// if VS Code is launched from a terminal inside the repo (direnv puts them on
+// PATH) or the mkhl.direnv extension is installed.
+{
+  "nix.enableLanguageServer": true,
+  "nix.serverPath": "/home/jim/nix-config/.devenv/profile/bin/nil",
+  "nix.formatterPath": "/home/jim/nix-config/.devenv/profile/bin/nixfmt",
+  "nix.serverSettings": {
+    "nil": {
+      "formatting": { "command": ["nixfmt"] },
+      "nix": {
+        "flake": {
+          // Fetch missing flake inputs so go-to-definition can follow them.
+          "autoArchive": true,
+          // Off: this makes nil run `nix flake show --legacy` on every input,
+          // and nix 2.35.6 (NixOS 26.11) aborts with a core dump doing that
+          // to nixpkgs. The cost is completion for nixpkgs/home-manager
+          // attributes; turn it back on once nix is fixed.
+          "autoEvalInputs": false
+        }
+      }
+    }
+  },
+  "[nix]": {
+    "editor.defaultFormatter": "jnoortheen.nix-ide"
+  }
+}

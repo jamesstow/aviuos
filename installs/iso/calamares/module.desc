@@ -1,0 +1,5 @@
+---
+type:       "job"
+name:       "aviuos"
+interface:  "python"
+script:     "main.py"

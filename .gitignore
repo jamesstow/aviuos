@@ -1,0 +1,19 @@
+install
+packages
+flakes
+.aider*
+installs/*/flake.lock
+
+# nix build output symlinks — these point into /nix/store and are dangling
+# on any other machine
+result
+result-*
+
+# output of installs/work/build-{netboot,wsl}.sh
+installs/work/dist/
+
+# devenv / direnv
+.devenv*
+devenv.local.nix
+devenv.local.yaml
+.direnv
