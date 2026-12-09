@@ -15,6 +15,10 @@ in
   # Plasma desktop, audio, printing, app store, ... (modules/system/profiles).
   aviuos.profiles.desktop.enable = true;
 
+  # The default look: dark theme, wallpaper, icons, aviuos logo on the
+  # launcher (modules/system/plasmaLook). Turn off to style Plasma yourself.
+  aviuos.plasmaLook.enable = true;
+
   aviuos.locale = {
     timezone        = m.timezone;
     defaultLocale   = m.locale;

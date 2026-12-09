@@ -1,4 +1,4 @@
-{ config, lib, pkgs, modulesPath, installTemplate, flakeSources, defaultBaseRepo, ... }:
+{ config, lib, pkgs, modulesPath, plasma-manager, installTemplate, flakeSources, defaultBaseRepo, ... }:
 
 # The live installer ISO: nixpkgs' Plasma 6 Calamares image, with the last
 # install step swapped for one that sets the machine up as a small flake in
@@ -114,6 +114,9 @@ let
   };
 
   calamares = ../../calamares;
+
+  assets = config.aviuos.assets;
+  colors = config.lib.stylix.colors.withHashtag;
 in
 {
   imports = [
@@ -136,6 +139,23 @@ in
             "$out/share/calamares/branding/nixos/notesqml@baserepo.qml" \
             --replace-fail @defaultBase@ ${lib.escapeShellArg defaultBaseRepo}
 
+          # aviuos branding: the logo in place of the NixOS one, and the
+          # sidebar in the Stylix palette rather than NixOS blue.
+          branding=$out/share/calamares/branding/nixos
+          cp ${assets.logo-small.path} $branding/aviuos-icon.png
+          cp ${assets.logo.path}       $branding/aviuos-logo.png
+          sed -i \
+            -e 's|^    productIcon: .*|    productIcon:         "aviuos-icon.png"|' \
+            -e 's|^    productLogo: .*|    productLogo:         "aviuos-icon.png"|' \
+            -e 's|^    productWelcome: .*|    productWelcome:      "aviuos-logo.png"|' \
+            -e 's|^   SidebarBackground: .*|   SidebarBackground:        "${colors.base01}"|' \
+            -e 's|^   SidebarText: .*|   SidebarText:              "${colors.base05}"|' \
+            -e 's|^   SidebarTextCurrent: .*|   SidebarTextCurrent:       "${colors.base00}"|' \
+            -e 's|^   SidebarBackgroundCurrent: .*|   SidebarBackgroundCurrent: "${colors.base0D}"|' \
+            $branding/branding.desc
+          grep -q aviuos-logo.png $branding/branding.desc \
+            || { echo "branding.desc patch failed" >&2; exit 1; }
+
           # Run our job instead of the stock one, and show the base page where
           # the desktop picker and unfree notice were: the profile fixes the
           # desktop, and the base allows unfree packages.
@@ -156,6 +176,24 @@ in
   ];
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
+
+  # virt-manager (libosinfo) recognises an ISO by its exact volume label, and
+  # knows NixOS's as nixos-graphical-<release>-<arch>; the Plasma image's own
+  # label (nixos-plasma6-...) isn't on its list, so it would ask for the OS.
+  isoImage.volumeID = lib.mkForce
+    "nixos-graphical-${config.system.nixos.release}-${pkgs.stdenv.hostPlatform.uname.processor}";
+
+  # The live session gets the same look as an installed machine: dark Stylix
+  # theme, wallpaper, icon theme and the aviuos logo on the launcher, applied
+  # to the live user (nixos) through home-manager.
+  aviuos.windowManager.session = "plasma6";
+  aviuos.plasmaLook.enable     = true;
+  home-manager = {
+    useGlobalPkgs   = true;
+    useUserPackages = true;
+    sharedModules   = [ plasma-manager.homeModules.plasma-manager ];
+    users.nixos.home.stateVersion = config.system.stateVersion;
+  };
 
   environment.systemPackages = [ aviuosInstall pkgs.git ];
 

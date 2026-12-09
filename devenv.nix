@@ -82,6 +82,18 @@
     '';
   };
 
+  # The installer ISO (installs/iso), built from this checkout including
+  # uncommitted changes to tracked files. Lands in installs/iso/result/iso/.
+  scripts.build-iso = {
+    description = "Build the aviuos installer ISO from this checkout";
+    exec = ''
+      set -eu
+      cd "$DEVENV_ROOT/installs/iso"
+      nix build . --out-link result --print-build-logs "$@"
+      echo "build-iso: $(ls "$PWD"/result/iso/*.iso)"
+    '';
+  };
+
   # Claude Code Remote Control: a small server that lets sessions in this
   # directory be driven from the Claude app or claude.ai/code. It needs a
   # claude.ai login (`claude auth login`), not an API key, and permission
@@ -169,6 +181,7 @@
 
   enterShell = ''
     echo "nix-config: run 'update' to rebuild $(hostname)"
+    echo "  build-iso              build the installer ISO (installs/iso/result/iso)"
     echo "  rc                     Remote Control in the foreground (phone / claude.ai)"
     echo "  rc-service install     keep Remote Control running via a systemd user unit"
   '';
