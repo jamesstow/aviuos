@@ -116,7 +116,167 @@ let
   calamares = ../../calamares;
 
   assets = config.aviuos.assets;
+
+  # The "Features" page's list, in sections. Everything is read from the
+  # template machine, so the text and the defaults are always those of the
+  # code being installed.
+  #
+  #   Hardware  one choice: generic PC, or one of modules/hardware/<name>
+  #   Graphics  any number: the vendor modules in modules/hardware/graphics
+  #   features  one section per features/<name>, from its _info (see
+  #             lib/mkFeature.nix): a tick for the standard set, which
+  #             expands to the individual apps and the extras
+  #   the rest  every modules/system module with an enable switch, titled by
+  #             its option description and explained by the first paragraph
+  #             of its module's header comment, in the section
+  #             moduleSections puts it in ("Other" if none)
+  #
+  # An id is the option path under aviuos ("podman", "graphics.nvidia",
+  # "features.gaming", "features.gaming.steam"); the install job and the
+  # template turn the choices back into aviuos.<id>.enable.
+
+  # Plumbing every install needs (locale, Nix settings), theming that the
+  # look drives (theme, icons), and telemetry, which pushes to one
+  # particular homelab.
+  hiddenFeatures = [ "locale" "nixSettings" "theme" "icons" "telemetry" ];
+
+  moduleSections = {
+    "Desktop"             = [ "plasmaLook" "greeter" "plymouth" "audio" "bluetooth" "printing" "appstore" ];
+    "Containers and VMs"  = [ "podman" "k3s" "virtualisation" ];
+    "Power and devices"   = [ "laptop" "ups" "openrgb" ];
+    "System"              = [ "autoUpdate" "tools" "terminal" ];
+  };
+  sectionOrder = [ "Desktop" "Containers and VMs" "Power and devices" "System" "Other" ];
+
+  # "Whether to enable KVM virtual machines (...)." -> "KVM virtual machines (...)"
+  featureTitle = desc:
+    let
+      t  = lib.removeSuffix "." (lib.removePrefix "Whether to enable " desc);
+      t' = lib.removePrefix "Enable " t;
+    in lib.toUpper (lib.substring 0 1 t') + lib.substring 1 (-1) t';
+
+  # The module file's opening comment, up to its first blank comment line.
+  # (A module imported as a directory is declared by the directory.)
+  headerComment = decl:
+    let
+      file  = if lib.pathIsDirectory decl then "${decl}/default.nix" else decl;
+      lines = lib.splitString "\n" (builtins.readFile file);
+      # Up to (not including) the first element that fails pred.
+      takeWhile = pred: xs:
+        lib.take (lib.lists.findFirstIndex (x: !(pred x)) (lib.length xs) xs) xs;
+      para = takeWhile (l: lib.hasPrefix "#" l && l != "#") (lib.drop 2 lines);
+      text = lib.concatMapStringsSep " " (l: lib.removePrefix "# " l) para;
+      # Just the first sentence: the rest is usually notes for whoever
+      # edits the module, not for someone choosing it.
+      first = lib.head (lib.splitString ". " text);
+    in if first == text then text else first + ".";
+
+  tOpts = installTemplate.options.aviuos;
+  tCfg  = installTemplate.config.aviuos;
+
+  feature = path: o: {
+    id          = lib.concatStringsSep "." path;
+    title       = featureTitle o.enable.description;
+    description = headerComment (lib.head o.enable.declarations);
+    default     = lib.getAttrFromPath (path ++ [ "enable" ]) tCfg;
+  };
+
+  byTitle = lib.sort (a: b: lib.toLower a.title < lib.toLower b.title);
+
+  # Top-level aviuos.<name> modules with an enable switch, declared in
+  # modules/<dir>/.
+  modulesIn = dir: lib.filterAttrs (name: o:
+    o ? enable && o.enable ? declarations
+    && lib.hasInfix "/modules/${dir}/" (lib.head o.enable.declarations)
+    && !(lib.elem name hiddenFeatures)) tOpts;
+
+  systemFeatures = lib.mapAttrsToList (n: o: feature [ n ] o) (modulesIn "system");
+  sectionOf = f: lib.findFirst (s: lib.elem f.id moduleSections.${s}) "Other"
+    (lib.attrNames moduleSections);
+
+  hardwareModels = byTitle (lib.mapAttrsToList (n: o: feature [ n ] o)
+    (lib.filterAttrs (n: _: n != "graphics") (modulesIn "hardware")));
+
+  # kind: "single" (one of, radio buttons), "multi" (any of), or "feature"
+  # (a features/<name>: the section has its own id and default, and its
+  # items are the apps).
+  hardwareSection = {
+    name  = "Hardware";
+    kind  = "single";
+    items = [{
+      id          = "";
+      title       = "Generic PC";
+      description = "Any other desktop or laptop. Nothing model-specific is added.";
+      default     = !(lib.any (m: m.default) hardwareModels);
+    }] ++ hardwareModels;
+  };
+
+  graphicsSection = {
+    name  = "Graphics";
+    kind  = "multi";
+    items = byTitle (lib.mapAttrsToList (n: o: feature [ "graphics" n ] o)
+      (lib.filterAttrs (_: o: o ? enable) tOpts.graphics));
+  };
+
+  # Standard apps first, then the extras, each alphabetical.
+  featureSection = name: info: {
+    inherit (info) title description order;
+    name    = info.title;
+    kind    = "feature";
+    id      = "features.${name}";
+    default = tCfg.features.${name}.enable;
+    # Which of the ticked apps is the default, for the features that have
+    # one: the string option it sets, and its value on the template.
+    defaultChoice = {
+      browsers = {
+        option  = "features.browsers.selected";
+        label   = "Default browser";
+        default = tCfg.features.browsers.selected;
+      };
+    }.${name} or null;
+    items =
+      let
+        apps = lib.mapAttrsToList (app: a: {
+          id       = "features.${name}.${app}";
+          inherit (a) title description;
+          standard = a.default;
+          default  = tCfg.features.${name}.${app}.enable;
+        }) info.apps;
+        split = lib.partition (a: a.standard) apps;
+      in byTitle split.right ++ byTitle split.wrong;
+  };
+
+  featureSections = lib.sort (a: b: a.order < b.order)
+    (lib.mapAttrsToList (name: f: featureSection name f._info) tCfg.features);
+
+  features =
+    [ hardwareSection graphicsSection ]
+    ++ featureSections
+    ++ lib.filter (s: s.items != [ ]) (map (name: {
+      inherit name;
+      kind  = "multi";
+      items = byTitle (lib.filter (f: sectionOf f == name) systemFeatures);
+    }) sectionOrder);
+
+  featuresJson = pkgs.writeText "aviuos-features.json" (builtins.toJSON features);
   colors = config.lib.stylix.colors.withHashtag;
+
+  # The theme's background colour with the logo centred near the top, for
+  # the boot menus. size is the canvas, logo the logo's height, top the gap
+  # above it (kept clear of the menu, which starts 20% down in GRUB).
+  bootBackground = name: size: logo: top:
+    pkgs.runCommand name { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
+      magick -size ${size} xc:${colors.base00} \
+        \( ${assets.logo-small.path} -resize x${toString logo} \) \
+        -gravity north -geometry +0+${toString top} -composite $out
+    '';
+
+  # Stylix's GRUB theme (colours and font), with the logo as its background.
+  grubTheme = pkgs.runCommand "aviuos-grub-theme" { } ''
+    cp -r ${config.boot.loader.grub.theme} $out
+    chmod -R u+w $out
+    cp ${bootBackground "grub-background.png" "1920x1080" 150 30} $out/background.png
+  '';
 in
 {
   imports = [
@@ -139,6 +299,12 @@ in
             "$out/share/calamares/branding/nixos/notesqml@baserepo.qml" \
             --replace-fail @defaultBase@ ${lib.escapeShellArg defaultBaseRepo}
 
+          # The "Features" page, with the feature list baked in.
+          cp ${calamares}/features.conf $out/etc/calamares/modules/features.conf
+          substitute "${calamares}/notesqml@features.qml" \
+            "$out/share/calamares/branding/nixos/notesqml@features.qml" \
+            --replace-fail @features@ "$(cat ${featuresJson})"
+
           # aviuos branding: the logo in place of the NixOS one, and the
           # sidebar in the Stylix palette rather than NixOS blue.
           branding=$out/share/calamares/branding/nixos
@@ -156,6 +322,14 @@ in
           grep -q aviuos-logo.png $branding/branding.desc \
             || { echo "branding.desc patch failed" >&2; exit 1; }
 
+          # Internet is a warning, not a requirement: the ISO installs
+          # offline (the base and the standard system are on the disc).
+          sed -i '/^    required:/,$ {/^        - internet$/d}' \
+            $out/etc/calamares/modules/welcome.conf
+          if sed -n '/^    required:/,$p' $out/etc/calamares/modules/welcome.conf | grep -q internet; then
+            echo "welcome.conf patch failed" >&2; exit 1
+          fi
+
           # Run our job instead of the stock one, and show the base page where
           # the desktop picker and unfree notice were: the profile fixes the
           # desktop, and the base allows unfree packages.
@@ -164,10 +338,11 @@ in
             -e 's/^  - nixos$/  - aviuos/' \
             -e 's/^- module:   nixos$/- module:   aviuos/' \
             -e '/^  - packagechooser$/d' \
-            -e 's/^  - notesqml@unfree$/  - notesqml@baserepo/' \
-            -e '/^instances:$/a - id:       baserepo\n  module:   notesqml\n  config:   baserepo.conf' \
+            -e 's/^  - notesqml@unfree$/  - notesqml@baserepo\n  - notesqml@features/' \
+            -e '/^instances:$/a - id:       baserepo\n  module:   notesqml\n  config:   baserepo.conf\n- id:       features\n  module:   notesqml\n  config:   features.conf' \
             "$settings"
-          for want in '^  - aviuos$' '^  - notesqml@baserepo$' '^- id:       baserepo$'; do
+          for want in '^  - aviuos$' '^  - notesqml@baserepo$' '^- id:       baserepo$' \
+                      '^  - notesqml@features$' '^- id:       features$'; do
             grep -q "$want" "$settings" || { echo "settings.conf patch failed: $want" >&2; exit 1; }
           done
         '';
@@ -182,6 +357,18 @@ in
   # label (nixos-plasma6-...) isn't on its list, so it would ask for the OS.
   isoImage.volumeID = lib.mkForce
     "nixos-graphical-${config.system.nixos.release}-${pkgs.stdenv.hostPlatform.uname.processor}";
+
+  # The boot menus and splash in the aviuos look rather than NixOS's:
+  # GRUB (UEFI) and syslinux (BIOS) menus on the theme's dark background
+  # with the logo, and the Plymouth splash with the logo
+  # (modules/system/plymouth).
+  isoImage.grubTheme   = grubTheme;
+  isoImage.splashImage = bootBackground "syslinux-splash.png" "640x480" 90 20;
+  aviuos.plymouth.enable = true;
+
+  # British English, UK keyboard and London time on the live system, which
+  # Calamares then offers as the defaults (modules/system/locale, en-gb).
+  aviuos.locale.enable = true;
 
   # The live session gets the same look as an installed machine: dark Stylix
   # theme, wallpaper, icon theme and the aviuos logo on the launcher, applied

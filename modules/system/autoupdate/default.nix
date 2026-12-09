@@ -1,5 +1,8 @@
 { config, lib, pkgs, ... }:
 
+# Keeps the machine up to date by itself, overnight; the previous version
+# stays in the boot menu in case an update misbehaves.
+#
 # Unattended rebuilds, in one of two shapes:
 #
 #   remote (default)  rebuild straight from flakeRepo, a flake that has this
@@ -24,7 +27,7 @@ in
     # Off by default until the repo settles — an unattended rebuild from a
     # branch that doesn't evaluate takes the machine with it. Opt in per host
     # with aviuos.autoUpdate.enable = true.
-    enable = lib.mkEnableOption "auto update from central repo";
+    enable = lib.mkEnableOption "automatic updates: every night, the latest base configuration is fetched and applied";
 
     time = lib.mkOption {
       type = lib.types.str;

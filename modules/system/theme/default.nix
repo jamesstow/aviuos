@@ -61,7 +61,7 @@ in
       # need to differ are set once here rather than per program:
       #
       # monospace is a Nerd Font because powerlevel10k's prompt draws glyphs
-      # from one; the package is already in modules/system/misc, and naming it
+      # from one; the package is also in modules/system/terminal, and naming it
       # here is what puts the family in front of each themed program.
       fonts = {
         monospace = {

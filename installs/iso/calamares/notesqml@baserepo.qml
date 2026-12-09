@@ -17,7 +17,7 @@ Page {
         width: parent.width
         spacing: Kirigami.Units.largeSpacing
 
-        Text {
+        Label {
             Layout.fillWidth: true
             wrapMode: Text.WordWrap
             text: qsTr("This machine's own settings (user, hostname, hardware) are kept in /etc/nix-config. " +

@@ -34,6 +34,13 @@
       inherit (config.aviuos.appstore) frontend;
     };
 
+    # The selected browser ({ name, title, desktopFile }) or null
+    # (features/browsers), so desktop config can use "the browser".
+    browser = config.aviuos.browser;
+
+    # .desktop files to pin to the taskbar, in order (modules/system/launchers).
+    launchers = config.aviuos.launchers;
+
     # `plasma` is the question home-manager modules actually ask ("should I
     # write Plasma config?"), so it's answered here rather than re-derived from
     # the session name at each use site.

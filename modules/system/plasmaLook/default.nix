@@ -1,35 +1,31 @@
 { config, lib, ... }:
 
-# The default aviuos look for Plasma, applied to every home-manager user on
-# the host: Stylix's colours and wallpaper (dark by default, see
-# modules/system/theme), the icon theme from modules/system/icons, and a
-# bottom panel on every screen with the aviuos logo on the launcher.
+# A dark theme with the aviuos wallpaper and icons, and a taskbar on every
+# screen with your everyday apps pinned.
 #
-# Used by the live ISO and by freshly installed machines (installs/iso). An
-# estate with its own hand-made Plasma config leaves this off: plasma-manager
-# panels are a list, so two modules each defining one get two panels.
+# Applied to every home-manager user on the host: Stylix's colours and
+# wallpaper (dark by default, see modules/system/theme), the icon theme from
+# modules/system/icons, and a bottom panel on every screen with the aviuos
+# logo on the launcher and the everyday apps pinned (aviuos.launchers, see
+# modules/system/launchers).
+#
+# Also applies the idle settings from modules/system/theme (screenLock,
+# suspendOnIdle). A user who wants their own panel turns this off: panels
+# are a list in plasma-manager, so two definitions make two panels.
 
 let
   cfg = config.aviuos.plasmaLook;
 in
 {
   options.aviuos.plasmaLook = {
-    enable = lib.mkEnableOption "the default aviuos Plasma look for every home-manager user";
-
-    launchers = lib.mkOption {
-      type        = lib.types.listOf lib.types.str;
-      default     = [ "org.kde.dolphin.desktop" "org.kde.konsole.desktop" ];
-      description = ''
-        .desktop files pinned to the panel's task manager. The desktop's app
-        store (modules/system/appstore) is added after these when it is on.
-      '';
-      example = [ "org.kde.dolphin.desktop" "firefox.desktop" ];
-    };
+    enable = lib.mkEnableOption "aviuos look for Plasma: dark theme, wallpaper, icons and logo";
   };
 
   config = lib.mkIf cfg.enable {
     aviuos.theme.enable  = lib.mkDefault true;
     aviuos.icons.kickoff = lib.mkDefault "aviuos";
+    # assets/logo.png at full size fills a third of a 1440p screen.
+    aviuos.plymouth.logoScale = lib.mkDefault 25;
 
     home-manager.sharedModules = [
       ({ aviuos, ... }: lib.mkIf aviuos.windowManager.plasma {
@@ -48,20 +44,35 @@ in
           panels = [{
             location = "bottom";
             floating = true;
+            # One copy of the panel per monitor, so every screen has a clock.
             screen   = "all";
             widgets = [
               { kickoff.icon = aviuos.icons.kickoff; }
-              {
-                iconTasks.launchers = map (d: "applications:${d}") (cfg.launchers
-                  ++ lib.optional (aviuos.appstore.frontend != null)
-                       aviuos.appstore.frontend.desktopFile);
-              }
+              { iconTasks.launchers = map (d: "applications:${d}") aviuos.launchers; }
               { name = "org.kde.plasma.marginsseparator"; }
               { name = "org.kde.plasma.systemtray"; }
               { name = "org.kde.plasma.digitalclock"; }
               { name = "org.kde.plasma.showdesktop"; }
             ];
           }];
+        };
+
+        xdg.configFile = {
+          "kscreenlockerrc".text = ''
+            [Daemon]
+            Autolock=${lib.boolToString aviuos.theme.screenLock}
+            LockGrace=0
+            Timeout=0
+          '';
+          "powermanagementprofilesrc".text = ''
+            [AC][Display]
+            DimDisplayWhenIdle=false
+            TurnOffDisplayIdleTimeoutSec=-1
+
+            [AC][SuspendAndPowerButton]
+            AutoSuspendAction=${if aviuos.theme.suspendOnIdle then "1" else "0"}
+            AutoSuspendIdleTimeoutSec=0
+          '';
         };
       })
     ];

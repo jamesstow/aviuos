@@ -36,6 +36,11 @@ let
     };
   };
 
+  flathubRepo = pkgs.fetchurl {
+    url    = "https://dl.flathub.org/repo/flathub.flatpakrepo";
+    sha256 = "0fm0zvlf4fipqfhazx3jdx1d8g0mvbpky1rh6riy3nb11qjxsw9k";
+  };
+
   brewPrefix = "/home/linuxbrew/.linuxbrew";
 
   # The official installer, wrapped so it's one command and non-interactive.
@@ -94,16 +99,22 @@ in
       # services.flatpak ships no remotes. Add Flathub system-wide once; if it's
       # already there (or the network is down at boot) this is a no-op / retry
       # next boot, never a failed activation.
+      # Added from a copy of Flathub's .flatpakrepo shipped with the system
+      # rather than its URL: the file carries the signing key, so this works
+      # at first boot before the network is up (or with none at all, e.g.
+      # installed offline from the ISO). Discover lists Flathub once this
+      # has run. Pinned by hash; nothing in it changes in practice.
       systemd.services.flatpak-flathub = {
         description = "Add the Flathub remote to Flatpak";
         wantedBy    = [ "multi-user.target" ];
-        wants       = [ "network-online.target" ];
-        after       = [ "network-online.target" ];
         path        = [ config.services.flatpak.package ];
-        serviceConfig.Type = "oneshot";
+        serviceConfig = {
+          Type       = "oneshot";
+          Restart    = "on-failure";
+          RestartSec = 30;
+        };
         script = ''
-          flatpak remote-add --system --if-not-exists flathub \
-            https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak remote-add --system --if-not-exists flathub ${flathubRepo}
         '';
       };
     })

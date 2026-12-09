@@ -43,8 +43,14 @@ in
       tree
       util-linux
       e2fsprogs
-      vlc
       wireshark
+      bc
+      binutils
+      sshfs
+      speedtest-cli
+      caligula                     # writes disk images to USB sticks
+      kdePackages.partitionmanager
+      kdePackages.kconfig          # kwriteconfig6 / kreadconfig6
     ];
   };
 }

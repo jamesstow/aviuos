@@ -1,0 +1,299 @@
+import io.calamares.core
+
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import org.kde.kirigami as Kirigami
+
+// What the new machine has, in sections. The sections are generated from the
+// modules and features at build time (hosts/installer/configuration.nix) and
+// substituted in for the placeholder in the sections property:
+//
+//   [{ name, kind, id?, default?, description?,
+//      defaultChoice?: { option, label, default },
+//      items: [{ id, title, description, default, standard? }] }]
+//
+// kind "single" (Hardware) is a radio group, "multi" a list of checkboxes,
+// and "feature" one features/<name>: a tick for its standard set that
+// expands to the individual apps and the extras. An id is the option path
+// under aviuos ("graphics.nvidia", "features.gaming.steam"); the Generic PC
+// radio has id "" and enables nothing. A feature with a defaultChoice (Web
+// browsers) also asks which of its ticked apps is the default, and sets the
+// string option defaultChoice.option to that app's name.
+//
+// A feature counts as on only while every one of its standard apps is
+// ticked. Untick one and the feature is recorded off, with the apps still
+// ticked recorded on one by one (see lib/mkFeature.nix for why).
+//
+// Every choice on the page is recorded, not just the changed ones, so the
+// machine keeps what its user saw and chose even if the base's defaults
+// change later; only features added to the base after the install follow
+// its defaults. They go into globalstorage as two JSON objects:
+//   aviuos_features  {"features.gaming": true, "podman": false, ...}
+//   aviuos_choices   {"features.browsers.selected": "firefox"}
+
+Page {
+    id: page
+    width: parent.width
+    height: parent.height
+
+    property var sections: @features@
+
+    // Ticked state of every item, by id. QML can't see changes inside a JS
+    // object, so bindings that read it also read `revision`, bumped on
+    // every change.
+    property var on: ({})
+    property int revision: 0
+
+    Component.onCompleted: {
+        for (var s = 0; s < sections.length; s++)
+            for (var i = 0; i < sections[s].items.length; i++)
+                on[sections[s].items[i].id] = sections[s].items[i]["default"];
+        save();
+    }
+
+    function isOn(id) { return revision >= 0 && on[id] === true; }
+
+    function set(id, value) {
+        on[id] = value;
+        revision++;
+        save();
+    }
+
+    // Every standard app ticked: the feature itself is on.
+    function featureOn(section) {
+        for (var i = 0; i < section.items.length; i++)
+            if (section.items[i].standard && !on[section.items[i].id]) return false;
+        return true;
+    }
+
+    function headerState(section) {
+        if (revision < 0) return Qt.Unchecked;
+        var any = false;
+        for (var i = 0; i < section.items.length; i++)
+            if (on[section.items[i].id]) any = true;
+        if (featureOn(section)) return Qt.Checked;
+        return any ? Qt.PartiallyChecked : Qt.Unchecked;
+    }
+
+    // Header clicked: a fully ticked feature goes off entirely; otherwise
+    // its standard set comes on (extras are left as they are).
+    function toggleFeature(section) {
+        var all = featureOn(section);
+        for (var i = 0; i < section.items.length; i++) {
+            var item = section.items[i];
+            if (all) on[item.id] = false;
+            else if (item.standard) on[item.id] = true;
+        }
+        revision++;
+        save();
+    }
+
+    // The ticked apps of a section, in page order.
+    function ticked(section) {
+        var out = [];
+        if (revision < 0) return out;
+        for (var i = 0; i < section.items.length; i++)
+            if (on[section.items[i].id]) out.push(section.items[i]);
+        return out;
+    }
+
+    // Defaults picked on the page, by section id (an item id).
+    property var picked: ({})
+
+    // A section's default app: the one picked if it's still ticked, else
+    // the machine's default if ticked, else the first ticked one.
+    function defaultFor(section) {
+        var choices = ticked(section);
+        var ids = choices.map(function (item) { return item.id; });
+        var wanted = [picked[section.id],
+                      section.id + "." + section.defaultChoice["default"]];
+        for (var i = 0; i < wanted.length; i++)
+            if (ids.indexOf(wanted[i]) >= 0) return wanted[i];
+        return ids.length > 0 ? ids[0] : "";
+    }
+
+    function pick(section, id) {
+        picked[section.id] = id;
+        revision++;
+        save();
+    }
+
+    function save() {
+        var features = {};
+        var choices = {};
+        for (var s = 0; s < sections.length; s++) {
+            var section = sections[s];
+            if (section.kind === "feature") {
+                var featureValue = featureOn(section);
+                features[section.id] = featureValue;
+                for (var i = 0; i < section.items.length; i++) {
+                    var app = section.items[i];
+                    // Apps the feature flag doesn't already settle: extras
+                    // when it's on, every ticked app when it's off.
+                    var implied = featureValue && app.standard;
+                    if (on[app.id] !== implied) features[app.id] = on[app.id];
+                }
+                if (section.defaultChoice) {
+                    var chosen = defaultFor(section);
+                    if (chosen !== "")
+                        choices[section.defaultChoice.option] = chosen.split(".").pop();
+                }
+            } else {
+                for (var j = 0; j < section.items.length; j++) {
+                    var item = section.items[j];
+                    if (item.id !== "") features[item.id] = on[item.id];
+                }
+            }
+        }
+        Global.insert("aviuos_features", JSON.stringify(features));
+        Global.insert("aviuos_choices", JSON.stringify(choices));
+    }
+
+    ScrollView {
+        id: scroll
+        anchors.fill: parent
+        clip: true
+        contentWidth: availableWidth
+
+        ColumnLayout {
+            width: scroll.availableWidth
+            spacing: Kirigami.Units.smallSpacing
+
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.WordWrap
+                text: qsTr("Choose what this machine has. What's ticked is the standard desktop; " +
+                           "open a section with ▸ to pick individual apps. Anything can be " +
+                           "changed later in /etc/nix-config.<br/><br/>" +
+                           "Apps beyond the standard set are downloaded during the install, " +
+                           "so they need an internet connection.")
+            }
+
+            Repeater {
+                model: page.sections
+
+                delegate: ColumnLayout {
+                    id: section
+                    Layout.fillWidth: true
+                    Layout.topMargin: Kirigami.Units.largeSpacing
+                    spacing: 0
+
+                    property var sec: modelData
+                    property bool isFeature: sec.kind === "feature"
+                    property bool expanded: !isFeature
+
+                    ButtonGroup { id: radios }
+
+                    // Plain sections: a heading.
+                    Kirigami.Heading {
+                        visible: !section.isFeature
+                        level: 3
+                        text: section.sec.name
+                    }
+
+                    // Features: expand arrow, tri-state tick, description.
+                    RowLayout {
+                        visible: section.isFeature
+                        Layout.fillWidth: true
+
+                        ToolButton {
+                            text: section.expanded ? "▾" : "▸"
+                            onClicked: section.expanded = !section.expanded
+                        }
+                        CheckBox {
+                            text: section.sec.name
+                            font.bold: true
+                            tristate: true
+                            checkState: page.headerState(section.sec)
+                            // Clicking cycles the state itself; take over so
+                            // the click means "all on" or "all off".
+                            nextCheckState: function () { return checkState; }
+                            onClicked: page.toggleFeature(section.sec)
+                        }
+                    }
+                    Label {
+                        visible: section.isFeature && section.sec.description !== ""
+                        Layout.fillWidth: true
+                        Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                        wrapMode: Text.WordWrap
+                        opacity: 0.75
+                        text: section.sec.description || ""
+                    }
+
+                    // "Default browser: [Brave ▾]", among the ticked ones.
+                    RowLayout {
+                        visible: section.isFeature && !!section.sec.defaultChoice
+                                 && page.ticked(section.sec).length > 0
+                        Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                        Label {
+                            text: section.sec.defaultChoice ? section.sec.defaultChoice.label + ":" : ""
+                        }
+                        ComboBox {
+                            id: defaultBox
+                            property var choices: section.sec.defaultChoice ? page.ticked(section.sec) : []
+                            model: choices
+                            textRole: "title"
+                            currentIndex: {
+                                var id = section.sec.defaultChoice ? page.defaultFor(section.sec) : "";
+                                for (var i = 0; i < choices.length; i++)
+                                    if (choices[i].id === id) return i;
+                                return -1;
+                            }
+                            onActivated: function (index) { page.pick(section.sec, choices[index].id); }
+                        }
+                    }
+
+                    Repeater {
+                        model: section.expanded ? section.sec.items : []
+
+                        delegate: ColumnLayout {
+                            Layout.fillWidth: true
+                            Layout.leftMargin: section.isFeature ? Kirigami.Units.gridUnit * 2 : 0
+                            spacing: 0
+
+                            Loader {
+                                sourceComponent: section.sec.kind === "single" ? radio : check
+                                property var item: modelData
+                            }
+                            Label {
+                                Layout.fillWidth: true
+                                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+                                visible: modelData.description !== ""
+                                wrapMode: Text.WordWrap
+                                opacity: 0.75
+                                text: modelData.description
+                            }
+                        }
+                    }
+
+                    Component {
+                        id: check
+                        CheckBox {
+                            text: item.title + (item.standard === false ? qsTr("  (extra)") : "")
+                            checked: page.isOn(item.id)
+                            onToggled: page.set(item.id, checked)
+                        }
+                    }
+
+                    // Choosing one model switches every other one off.
+                    Component {
+                        id: radio
+                        RadioButton {
+                            text: item.title
+                            checked: page.isOn(item.id)
+                            ButtonGroup.group: radios
+                            onToggled: {
+                                if (!checked) return;
+                                for (var i = 0; i < section.sec.items.length; i++)
+                                    page.on[section.sec.items[i].id] = section.sec.items[i].id === item.id;
+                                page.revision++;
+                                page.save();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

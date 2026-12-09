@@ -1,9 +1,8 @@
 { config, lib, ... }:
 
-# Curated bundles of aviuos modules, shipped by the base flake so any install
-# can opt in with one line. Unlike installs/personal/configurations (which is
-# "what Jim wants"), these are meant for machines set up by someone else, e.g.
-# from the installer ISO in installs/iso.
+# Curated bundles of aviuos modules and features, so any install can opt in
+# with one line. The installer ISO's machines use profiles.desktop, and so
+# can an estate's own hosts: a host then only adds what is particular to it.
 #
 # Everything is mkDefault, so a host can switch any single piece off without
 # mkForce.
@@ -14,11 +13,12 @@ in
 {
   options.aviuos.profiles = {
     desktop.enable = lib.mkEnableOption ''
-      the everyday desktop: Plasma, audio, Bluetooth, printing, theming, the
-      app store, KVM virtual machines, and sensible Nix housekeeping.
-      Deliberately leaves out the specialist modules (devops, k3s, AI, VPN,
-      ...) and the hardware-specific ones (openrgb, ups, laptop), which a host
-      adds itself
+      the everyday desktop: Plasma with the aviuos look, audio, Bluetooth,
+      printing, a browser, gaming and media apps, the app store, KVM virtual
+      machines, firmware updates and sensible Nix housekeeping. Leaves out
+      the specialist features and modules (development, security, office,
+      k3s, podman, ...) and the hardware-specific ones (openrgb, ups,
+      laptop), which a host adds itself
     '';
   };
 
@@ -28,6 +28,7 @@ in
       windowManager.session  = lib.mkDefault "plasma6";
       displayManager.backend = lib.mkDefault "sddm";
       theme.enable           = lib.mkDefault true;
+      plasmaLook.enable      = lib.mkDefault true;
       plymouth.enable        = lib.mkDefault true;
 
       audio.enable       = lib.mkDefault true;
@@ -43,7 +44,19 @@ in
 
       # KVM VMs with virt-manager, ready to use.
       virtualisation.enable = lib.mkDefault true;
+
+      # The standard set of each (features/).
+      features = {
+        browsers.enable = lib.mkDefault true;
+        gaming.enable   = lib.mkDefault true;
+        media.enable    = lib.mkDefault true;
+      };
     };
+
+    # Device firmware (Wi-Fi, GPUs, ...) and CPU microcode fixes.
+    hardware.enableRedistributableFirmware = lib.mkDefault true;
+    hardware.cpu.intel.updateMicrocode     = lib.mkDefault true;
+    hardware.cpu.amd.updateMicrocode       = lib.mkDefault true;
 
     networking.networkmanager.enable = lib.mkDefault true;
   };

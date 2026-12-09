@@ -50,17 +50,44 @@ def pretty_status_message():
     return status
 
 
+def page_answers(gs, key, valid):
+    """One of the "Features" page's answers from globalstorage, as
+    {option path under aviuos: value}: aviuos_features holds booleans
+    ({"graphics.nvidia": True}), aviuos_choices names
+    ({"features.browsers.selected": "firefox"}). Anything malformed is
+    dropped rather than written into the machine's config."""
+    try:
+        raw = json.loads(gs.value(key) or "{}")
+    except ValueError:
+        return {}
+    if not isinstance(raw, dict):
+        return {}
+    return {
+        k: v for k, v in raw.items()
+        if isinstance(k, str) and valid(v)
+        and all(part.isidentifier() for part in k.split("."))
+    }
+
+
+def is_bool(v):
+    return isinstance(v, bool)
+
+
+def is_name(v):
+    return isinstance(v, str) and v.isidentifier()
+
+
 def machine_settings(gs):
     """The installer's answers, as written to installs/<hostname>/machine.json."""
     bootloader = gs.value("bootLoader")
-    layout = gs.value("keyboardLayout") or "us"
+    layout = gs.value("keyboardLayout") or "gb"
 
-    locale = "en_US.UTF-8"
+    locale = "en_GB.UTF-8"
     locale_conf = gs.value("localeConf")
     if locale_conf is not None and locale_conf.get("LANG"):
         locale = locale_conf["LANG"].split("/")[0]
 
-    timezone = "UTC"
+    timezone = "Europe/London"
     if gs.value("locationRegion") and gs.value("locationZone"):
         timezone = "{}/{}".format(gs.value("locationRegion"), gs.value("locationZone"))
 
@@ -93,6 +120,8 @@ def machine_settings(gs):
         "bootDevice": "nodev" if bootloader is None else bootloader["installPath"],
         "encryptedSwap": encrypted_swap,
         "stateVersion": ".".join(version.split(".")[:2])[:5],
+        "features": page_answers(gs, "aviuos_features", is_bool),
+        "choices": page_answers(gs, "aviuos_choices", is_name),
     }
 
 

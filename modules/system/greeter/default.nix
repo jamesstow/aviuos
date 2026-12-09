@@ -1,7 +1,10 @@
 { config, pkgs, lib, ... }:
 
-# How the login screen *looks*, as opposed to modules/system/displayManager
-# which is the service that runs it. Split out of modules/system/theme.
+# The login screen in the aviuos look, with the desktop's wallpaper.
+#
+# This is how the login screen *looks*, as opposed to
+# modules/system/displayManager which is the service that runs it. Split out
+# of modules/system/theme.
 #
 # "breeze-custom" is a copy of Plasma's stock breeze SDDM theme with the
 # background swapped for aviuos.greeter.wallpaper — SDDM themes take a

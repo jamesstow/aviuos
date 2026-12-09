@@ -46,6 +46,10 @@ in
       ripgrep
       pass
       bzip2
+      git
+      stow
+      tmux
+      meslo-lgs-nf                 # the Nerd Font the powerlevel10k prompt draws with
     ];
   };
 }

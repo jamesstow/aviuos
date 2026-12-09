@@ -17,6 +17,10 @@ inputs:
   # Every <dir>/*/default.nix, as an imports list.
   loadModules = import ./loadModules.nix inputs;
 
+  # A feature module (features/<name>): a set of apps, switchable as a
+  # whole or one by one. See mkFeature.nix.
+  mkFeature = import ./mkFeature.nix inputs;
+
   # A standalone home-manager configuration from <homeUsersDir>/<name>.
   mkHome = import ./mkHome.nix inputs;
 }
