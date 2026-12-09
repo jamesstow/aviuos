@@ -1,25 +1,62 @@
 { config, pkgs, lib, ... }:
 
+# KVM virtual machines through libvirt, managed with virt-manager.
+#
+# Ready to use with no setup: virt-manager opens already connected to the
+# system libvirt (qemu:///system), and libvirt's "default" NAT network is up,
+# so a new VM gets networking without a trip to the connection details. Users
+# still need to be in the libvirtd group to manage VMs without a password
+# prompt (extraGroups = [ "libvirtd" ]).
+#
+# UEFI guests work out of the box: QEMU ships the edk2/OVMF firmware itself.
+# swtpm adds an emulated TPM, which Windows 11 needs.
+
 let
   cfg = config.aviuos.virtualisation;
 in
 {
   options.aviuos.virtualisation = {
-    enable = lib.mkEnableOption "Virtualisation and management tools";
+    enable = lib.mkEnableOption "KVM virtual machines (libvirt + virt-manager)";
   };
 
   config = lib.mkIf cfg.enable {
     virtualisation = {
-      libvirtd.enable = true;
+      libvirtd = {
+        enable = true;
+        qemu.swtpm.enable = true;
+      };
+      # Pass USB devices from the host into a VM from virt-manager's menu.
+      spiceUSBRedirection.enable = true;
     };
 
-    systemd.services.libvirtd = {
-      restartIfChanged = false;
+    # Restarting libvirtd on a rebuild would cut running VMs off from it.
+    systemd.services.libvirtd.restartIfChanged = false;
+
+    # Installs virt-manager, and (via a system dconf default, which a user's
+    # own choice still overrides) points it at qemu:///system and connects on
+    # start. That link to libvirt is the NixOS module's doing, not ours.
+    programs.virt-manager.enable = true;
+
+    # libvirt defines a "default" NAT network but leaves it stopped. Mark it
+    # to autostart and start it now; both are no-ops once done.
+    systemd.services.libvirt-default-network = {
+      description = "Start libvirt's default NAT network";
+      wantedBy    = [ "multi-user.target" ];
+      requires    = [ "libvirtd.service" ];
+      after       = [ "libvirtd.service" ];
+      path        = [ config.virtualisation.libvirtd.package ];
+      serviceConfig = {
+        Type            = "oneshot";
+        RemainAfterExit = true;
+      };
+      script = ''
+        virsh --connect qemu:///system net-autostart default
+        virsh --connect qemu:///system net-info default | grep -q '^Active: *yes' \
+          || virsh --connect qemu:///system net-start default
+      '';
     };
 
     environment.systemPackages = with pkgs; [
-      #multipass
-      virt-manager
       virt-viewer
       quickemu
     ];

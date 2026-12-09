@@ -10,6 +10,6 @@ lib.mkIf (config.aviuos.allowedUsers ? ${m.username}) {
   users.users.${m.username} = {
     isNormalUser = true;
     description  = m.fullname;
-    extraGroups  = [ "wheel" "networkmanager" "audio" "video" ];
+    extraGroups  = [ "wheel" "networkmanager" "audio" "video" "libvirtd" ];
   };
 }

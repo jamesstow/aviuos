@@ -15,9 +15,10 @@ in
   options.aviuos.profiles = {
     desktop.enable = lib.mkEnableOption ''
       the everyday desktop: Plasma, audio, Bluetooth, printing, theming, the
-      app store, and sensible Nix housekeeping. Deliberately leaves out the
-      specialist modules (devops, k3s, AI, VPN, ...) and the hardware-specific
-      ones (openrgb, ups, laptop), which a host adds itself
+      app store, KVM virtual machines, and sensible Nix housekeeping.
+      Deliberately leaves out the specialist modules (devops, k3s, AI, VPN,
+      ...) and the hardware-specific ones (openrgb, ups, laptop), which a host
+      adds itself
     '';
   };
 
@@ -39,6 +40,9 @@ in
 
       # Flatpak/AppImage/Snap/Homebrew: how a non-Nix user installs apps.
       appstore.enable = lib.mkDefault true;
+
+      # KVM VMs with virt-manager, ready to use.
+      virtualisation.enable = lib.mkDefault true;
     };
 
     networking.networkmanager.enable = lib.mkDefault true;
