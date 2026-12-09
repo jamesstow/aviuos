@@ -1,0 +1,202 @@
+{ config, lib, pkgs, ... }:
+
+# `rebuild`: one command, on every aviuos machine, for applying its config.
+#
+#   rebuild                 rebuild from this machine's config and switch to it
+#   rebuild boot|test|build|dry-build ...
+#                           any other nixos-rebuild action; extra arguments go
+#                           to nixos-rebuild
+#   rebuild update [action] refresh the base to its latest commit (like
+#                           apt update && apt upgrade), commit the new
+#                           flake.lock, then rebuild
+#   update [action]         short for rebuild update
+#   rebuild iso [args]      build the installer ISO; extra arguments go to
+#                           nix build
+#
+# The config is the flake in `flake` (/etc/nix-config on a machine installed
+# from the ISO), at nixosConfigurations.<hostname>. A checkout that isn't
+# yours (root's /etc/nix-config) is handled as root, via sudo.
+#
+# It only rebuilds from a committed tree (REBUILD_ALLOW_DIRTY=1 to override)
+# and names the generation after what it is and where it came from:
+#   <nixos version>-<build time>-<commit subject>-<short sha>
+# which shows in the boot menu and in `nixos-rebuild list-generations`.
+#
+# AVIUOS_BASE=<checkout> builds against a local checkout of the base instead
+# of the locked commit, to try base changes before pushing them; the
+# generation is labelled -localbase. `rebuild iso` builds from AVIUOS_BASE,
+# else baseCheckout, else the base this system was built from.
+
+let
+  cfg = config.aviuos.rebuild;
+
+  # This system's own copy of the base, for `rebuild iso` without a checkout.
+  baseSource = ../../..;
+
+  rebuild = pkgs.writeShellApplication {
+    name = "rebuild";
+    runtimeInputs = [ pkgs.coreutils pkgs.gnused pkgs.git config.nix.package ];
+    text = ''
+      flake=''${REBUILD_FLAKE:-${cfg.flake}}
+      host=${config.networking.hostName}
+
+      usage() {
+        cat <<'EOF'
+      usage: rebuild [ACTION] [nixos-rebuild args...]   rebuild from this machine's config
+             rebuild update [ACTION] [args...]          refresh the base, then rebuild
+             rebuild iso [nix build args...]            build the installer ISO
+      ACTION is a nixos-rebuild action: switch (the default), boot, test, build, ...
+      EOF
+      }
+
+      # A checkout owned by someone else (root's /etc/nix-config) is read
+      # and written as its owner: git and nix both refuse repositories owned
+      # by another user.
+      if [ "$(id -u)" -ne 0 ] && [ -d "$flake" ] && [ ! -w "$flake" ]; then
+        # The setuid sudo, not one from the store (which has no setuid bit).
+        exec /run/wrappers/bin/sudo --preserve-env=AVIUOS_BASE,REBUILD_ALLOW_DIRTY,REBUILD_FLAKE \
+          "$0" "$@"
+      fi
+
+      in_git() { git -C "$flake" rev-parse --is-inside-work-tree >/dev/null 2>&1; }
+
+      base_args=()
+      if [ -n "''${AVIUOS_BASE:-}" ]; then
+        base_args=(--override-input nix-base "path:$(realpath "$AVIUOS_BASE")")
+        echo "rebuild: using the base from $AVIUOS_BASE, not flake.lock"
+      fi
+
+      check_clean() {
+        in_git || return 0
+        local dirty
+        dirty=$(git -C "$flake" status --porcelain -- .)
+        [ -z "$dirty" ] && return 0
+        if [ -z "''${REBUILD_ALLOW_DIRTY:-}" ]; then
+          echo "rebuild: uncommitted changes in $flake — commit them first," >&2
+          echo "         or run with REBUILD_ALLOW_DIRTY=1 to build anyway:" >&2
+          while IFS= read -r line; do echo "         $line" >&2; done <<< "$dirty"
+          exit 1
+        fi
+        echo "rebuild: tree is dirty, labelling this generation -dirty"
+        dirty_label=-dirty
+      }
+
+      apply() {
+        local action=''${1:-switch}
+        [ $# -gt 0 ] && shift
+        dirty_label=""
+        check_clean
+
+        # The version comes from evaluating the new config: the only honest
+        # way to know the version the *new* generation will have. The label
+        # becomes part of a store path name, so no colons: ISO 8601 basic.
+        local version label
+        if ! version=$(nix eval --raw "''${base_args[@]}" \
+            "$flake#nixosConfigurations.$host.config.system.nixos.version" 2>/dev/null); then
+          echo "rebuild: could not evaluate $flake#nixosConfigurations.$host" >&2
+          exit 1
+        fi
+        label="$version-$(date -u +%Y%m%dT%H%M%SZ)"
+        if in_git; then
+          label="$label-$(git -C "$flake" log -1 --pretty=%s \
+            | tr -c 'a-zA-Z0-9' '-' | tr -s '-' | cut -c1-24 | sed 's/^-//; s/-$//')"
+          label="$label-$(git -C "$flake" rev-parse --short HEAD)"
+        fi
+        label="$label$dirty_label"
+        if [ -n "''${AVIUOS_BASE:-}" ]; then label="$label-localbase"; fi
+        export NIXOS_LABEL="$label"
+
+        # --impure: system.nixos.label is read from NIXOS_LABEL. The system's
+        # own nixos-rebuild, so rebuild events still reach anything hooked
+        # into it (modules/system/telemetry).
+        local sudo_flag=()
+        if [ "$(id -u)" -ne 0 ]; then sudo_flag=(--sudo); fi
+        echo "rebuild: nixos-rebuild $action, $flake#$host, generation $label"
+        exec /run/current-system/sw/bin/nixos-rebuild "$action" "''${sudo_flag[@]}" --impure \
+          "''${base_args[@]}" --flake "$flake#$host" "$@"
+      }
+
+      update() {
+        check_clean
+        echo "rebuild: refreshing ${lib.concatStringsSep ", " cfg.updateInputs}"
+        nix flake update ${lib.escapeShellArgs cfg.updateInputs} --flake "$flake"
+        if in_git && ! git -C "$flake" diff --quiet -- flake.lock; then
+          local ident=()
+          if [ -z "$(git -C "$flake" config user.email || true)" ]; then
+            ident=(-c user.name="aviuos rebuild" -c "user.email=root@$host")
+          fi
+          git -C "$flake" "''${ident[@]}" commit -q -m "rebuild update: refresh the base" -- flake.lock
+          echo "rebuild: committed the new flake.lock"
+        else
+          echo "rebuild: the base is already up to date"
+        fi
+        apply "$@"
+      }
+
+      iso() {
+        local src=''${AVIUOS_BASE:-${if cfg.baseCheckout == null then "" else cfg.baseCheckout}}
+        local out=''${REBUILD_ISO_OUT:-$PWD/aviuos-iso}
+        local ref
+        if [ -n "$src" ]; then
+          # A checkout: as a git flake, so it sees exactly the tracked files.
+          ref="$(realpath "$src")/installs/iso"
+        else
+          src=${baseSource}
+          ref="path:$src/installs/iso"
+        fi
+        echo "rebuild: building the installer ISO from $src"
+        nix build "$ref" --no-write-lock-file --out-link "$out" --print-build-logs "$@"
+        echo "rebuild: $(ls "$out"/iso/*.iso)"
+      }
+
+      case "''${1:-}" in
+        update)        shift; update "$@" ;;
+        iso)           shift; iso "$@" ;;
+        -h|--help|help) usage ;;
+        *)             apply "$@" ;;
+      esac
+    '';
+  };
+in
+{
+  options.aviuos.rebuild = {
+    enable = lib.mkEnableOption "the rebuild command (rebuild, rebuild update, rebuild iso)" // {
+      default = true;
+    };
+
+    flake = lib.mkOption {
+      type        = lib.types.str;
+      default     = if config.aviuos.autoUpdate.localFlake != null
+                    then config.aviuos.autoUpdate.localFlake
+                    else "/etc/nix-config";
+      defaultText = lib.literalExpression ''config.aviuos.autoUpdate.localFlake, else "/etc/nix-config"'';
+      description = "The flake this machine is built from (its nixosConfigurations.<hostname>).";
+      example     = "/home/me/nix-config";
+    };
+
+    updateInputs = lib.mkOption {
+      type        = lib.types.listOf lib.types.str;
+      default     = config.aviuos.autoUpdate.updateInputs;
+      defaultText = lib.literalExpression "config.aviuos.autoUpdate.updateInputs";
+      description = "Flake inputs `rebuild update` refreshes.";
+    };
+
+    baseCheckout = lib.mkOption {
+      type        = lib.types.nullOr lib.types.str;
+      default     = null;
+      description = ''
+        A local checkout of the base, which `rebuild iso` builds from. Null
+        builds from the base this system was built from.
+      '';
+      example = "/home/me/aviuos";
+    };
+  };
+
+  config = lib.mkIf cfg.enable {
+    environment.systemPackages = [
+      rebuild
+      # `update` is short for `rebuild update`: refresh the base and rebuild.
+      (pkgs.writeShellScriptBin "update" ''exec ${rebuild}/bin/rebuild update "$@"'')
+    ];
+  };
+}
