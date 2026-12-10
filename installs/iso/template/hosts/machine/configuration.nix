@@ -43,13 +43,6 @@ in
     consoleKeyMap   = m.consoleKeyMap;
   };
 
-  # Nightly: pull the latest base from GitHub, then rebuild from this repo.
-  # (Unless turned off on the installer's Features page.)
-  aviuos.autoUpdate = {
-    enable     = lib.mkDefault true;
-    localFlake = "/etc/nix-config";
-  };
-
   # Every locale, prebuilt, rather than just the ones picked above. Costs about
   # 200 MB, but building a locale subset needs the glibc source, which an
   # offline install from the ISO doesn't have. Safe to narrow once online.

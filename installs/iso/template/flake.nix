@@ -1,13 +1,13 @@
 {
   # One machine, installed from the aviuos ISO. This repo holds only this
   # machine's own config; the shared modules come from the base flake below,
-  # which auto-update pulls from GitHub before each nightly rebuild
-  # (aviuos.autoUpdate.localFlake).
+  # which the nightly update (aviuos.autoUpdate, on unless switched off on
+  # the installer's Features page) refreshes from GitHub before rebuilding.
   #
   # Rebuild by hand with:
-  #   sudo nixos-rebuild switch --flake /etc/nix-config
-  # Pick up the latest base first with:
-  #   sudo nix flake update nix-base --flake /etc/nix-config
+  #   rebuild
+  # Pick up the latest base first, then rebuild:
+  #   update
   description = "NixOS machine installed from the aviuos ISO";
 
   outputs = { nix-base, ... }:
