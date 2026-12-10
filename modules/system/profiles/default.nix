@@ -47,6 +47,10 @@ in
       devenv.enable    = lib.mkDefault true;
       tailscale.enable = lib.mkDefault true;
 
+      # Every night at 04:00: refresh the base and rebuild (or rebuild from
+      # autoUpdate.flake when there is one). Off with autoUpdate.enable = false.
+      autoUpdate.enable = lib.mkDefault true;
+
       # Flatpak/AppImage/Snap/Homebrew: how a non-Nix user installs apps.
       appstore.enable = lib.mkDefault true;
 

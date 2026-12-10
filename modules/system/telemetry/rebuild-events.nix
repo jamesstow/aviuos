@@ -1,7 +1,7 @@
 { config, lib, pkgs, ... }:
 
-# Marks each nixos-rebuild switch/boot/test (by hand, or nixos-upgrade.service
-# from autoUpdate) in the homelab's observability stack:
+# Marks each nixos-rebuild switch/boot/test (by hand, or the nightly update
+# from autoUpdate, aviuos-update.service) in the homelab's observability stack:
 #
 # - "rebuild started" / "rebuild complete" (or "rebuild failed") log lines,
 #   through the same OTLP relay as the host metrics, so they land in Loki as
@@ -10,8 +10,8 @@
 #   it starts, its end set when it finishes). Needs a Grafana service account
 #   token that can write annotations (Editor).
 #
-# Both are done by wrapping config.system.build.nixos-rebuild, which is what
-# the nixos-rebuild on PATH and nixos-upgrade.service both run. Sending is
+# Both are done by wrapping config.system.build.nixos-rebuild: the
+# nixos-rebuild on PATH, which `rebuild` and the nightly update run. Sending is
 # best-effort with short timeouts: a missing tailnet or relay never fails or
 # slows down a rebuild.
 
@@ -77,10 +77,15 @@ let
 
       send_log INFO "rebuild started" action="$action" version.from="$fromVersion" generation.from="$fromGen" user="$(id -un)"
 
-      annotation=$(jq -nc --argjson t "$(( start * 1000 ))" --arg host "$host" --arg action "$action" \
-          --arg text "$host: nixos-rebuild $action started (generation $fromGen, $fromVersion)" \
-          '{ time: $t, tags: ["nixos-rebuild", $host, $action], text: $text }' \
-        | grafana_api -X POST --data-binary @- "$grafana/api/annotations" | jq -r '.id // empty') || annotation=""
+      # Only with a token: without one grafana_api returns before reading its
+      # input, and jq complained of a broken pipe on every rebuild.
+      annotation=""
+      if [ -n "$token" ]; then
+        annotation=$(jq -nc --argjson t "$(( start * 1000 ))" --arg host "$host" --arg action "$action" \
+            --arg text "$host: nixos-rebuild $action started (generation $fromGen, $fromVersion)" \
+            '{ time: $t, tags: ["nixos-rebuild", $host, $action], text: $text }' \
+          | grafana_api -X POST --data-binary @- "$grafana/api/annotations" | jq -r '.id // empty') || annotation=""
+      fi
 
       # Ctrl-C reaches nixos-rebuild too; note it and still report the end.
       interrupted=""

@@ -37,7 +37,7 @@ let
 
   rebuild = pkgs.writeShellApplication {
     name = "rebuild";
-    runtimeInputs = [ pkgs.coreutils pkgs.gnused pkgs.git config.nix.package ];
+    runtimeInputs = [ pkgs.coreutils pkgs.gnused pkgs.git pkgs.util-linux pkgs.getent config.nix.package ];
     text = ''
       flake=''${REBUILD_FLAKE:-${cfg.flake}}
       host=${config.networking.hostName}
@@ -61,7 +61,21 @@ let
           "$0" "$@"
       fi
 
-      in_git() { git -C "$flake" rev-parse --is-inside-work-tree >/dev/null 2>&1; }
+      # Run as root (the nightly update, modules/system/autoupdate) on a
+      # checkout someone else owns, git and the lock file update run as that
+      # owner: git refuses another user's repository, and anything root
+      # wrote into it would be root-owned. Only nixos-rebuild needs root.
+      owner=$(stat -c %U "$flake" 2>/dev/null || echo root)
+      as_owner() {
+        if [ "$(id -u)" -eq 0 ] && [ "$owner" != root ]; then
+          runuser -u "$owner" -- env HOME="$(getent passwd "$owner" | cut -d: -f6)" "$@"
+        else
+          "$@"
+        fi
+      }
+      g() { as_owner git -C "$flake" "$@"; }
+
+      in_git() { g rev-parse --is-inside-work-tree >/dev/null 2>&1; }
 
       base_args=()
       if [ -n "''${AVIUOS_BASE:-}" ]; then
@@ -72,7 +86,7 @@ let
       check_clean() {
         in_git || return 0
         local dirty
-        dirty=$(git -C "$flake" status --porcelain -- .)
+        dirty=$(g status --porcelain -- .)
         [ -z "$dirty" ] && return 0
         if [ -z "''${REBUILD_ALLOW_DIRTY:-}" ]; then
           echo "rebuild: uncommitted changes in $flake — commit them first," >&2
@@ -101,9 +115,9 @@ let
         fi
         label="$version-$(date -u +%Y%m%dT%H%M%SZ)"
         if in_git; then
-          label="$label-$(git -C "$flake" log -1 --pretty=%s \
+          label="$label-$(g log -1 --pretty=%s \
             | tr -c 'a-zA-Z0-9' '-' | tr -s '-' | cut -c1-24 | sed 's/^-//; s/-$//')"
-          label="$label-$(git -C "$flake" rev-parse --short HEAD)"
+          label="$label-$(g rev-parse --short HEAD)"
         fi
         label="$label$dirty_label"
         if [ -n "''${AVIUOS_BASE:-}" ]; then label="$label-localbase"; fi
@@ -122,13 +136,13 @@ let
       update() {
         check_clean
         echo "rebuild: refreshing ${lib.concatStringsSep ", " cfg.updateInputs}"
-        nix flake update ${lib.escapeShellArgs cfg.updateInputs} --flake "$flake"
-        if in_git && ! git -C "$flake" diff --quiet -- flake.lock; then
+        as_owner nix flake update ${lib.escapeShellArgs cfg.updateInputs} --flake "$flake"
+        if in_git && ! g diff --quiet -- flake.lock; then
           local ident=()
-          if [ -z "$(git -C "$flake" config user.email || true)" ]; then
+          if [ -z "$(g config user.email || true)" ]; then
             ident=(-c user.name="aviuos rebuild" -c "user.email=root@$host")
           fi
-          git -C "$flake" "''${ident[@]}" commit -q -m "rebuild update: refresh the base" -- flake.lock
+          g "''${ident[@]}" commit -q -m "''${REBUILD_COMMIT_MESSAGE:-rebuild update: refresh the base}" -- flake.lock
           echo "rebuild: committed the new flake.lock"
         else
           echo "rebuild: the base is already up to date"
