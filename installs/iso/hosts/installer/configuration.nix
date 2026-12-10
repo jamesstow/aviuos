@@ -459,6 +459,15 @@ in
           grep -q 'requiredRam: *4.0' $out/etc/calamares/modules/welcome.conf \
             || { echo "welcome.conf requiredRam patch failed" >&2; exit 1; }
 
+          # Ask "What is the name of this computer?" on the Users page. NixOS's
+          # config hides it (location: None) and the machine came out as
+          # "nixos". Transient shows the field without Calamares writing it;
+          # the aviuos job makes it networking.hostName and hosts/<name>.
+          sed -i '/^hostname:/,/^[^ ]/ s|^\(  location: *\)None|\1Transient|' \
+            $out/etc/calamares/modules/users.conf
+          sed -n '/^hostname:/,/^[^ ]/p' $out/etc/calamares/modules/users.conf | grep -q 'location: *Transient' \
+            || { echo "users.conf hostname patch failed" >&2; exit 1; }
+
           # Internet is a warning, not a requirement: the ISO installs
           # offline (the base and the standard system are on the disc).
           sed -i '/^    required:/,$ {/^        - internet$/d}' \

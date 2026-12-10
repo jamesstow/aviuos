@@ -1,8 +1,8 @@
 { config, lib, pkgs, aviuosLib, ... }:
 
 # Private networking, passwords, and keeping an eye on the machine. The
-# standard set is Tailscale and Bitwarden; the rest are extras, since an SSH
-# server or a virus scanner is a choice to make per machine.
+# standard set is Tailscale, Bitwarden and an SSH server; the virus scanner
+# and security tools are extras, a choice to make per machine.
 
 let
   # Generates an SBOM of a path (the running system by default) and checks
@@ -21,7 +21,7 @@ in
 aviuosLib.mkFeature { inherit config lib; } {
   name        = "security";
   title       = "Security and privacy";
-  description = "Tailscale and Bitwarden, plus an SSH server and scanners as extras.";
+  description = "Tailscale, Bitwarden and an SSH server, plus scanners as extras.";
   order       = 60;
 
   apps = {
@@ -61,7 +61,6 @@ aviuosLib.mkFeature { inherit config lib; } {
     ssh = {
       title       = "SSH server";
       description = "log in to this machine remotely, with a key or password";
-      default     = false;
       config.services.openssh = {
         enable = true;
         settings.PubkeyAuthentication   = true;
