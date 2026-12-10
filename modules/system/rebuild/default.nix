@@ -12,7 +12,8 @@
 #   rebuild dirty [action]  the same as rebuild, but allows uncommitted changes
 #                           (the generation is labelled -dirty)
 #   update [action]         short for rebuild update
-#   rebuild iso [args]      build the installer ISO; extra arguments go to
+#   rebuild iso [args]      build the installer ISO (keeping only the newest;
+#                           older builds are removed); extra arguments go to
 #                           nix build
 #
 # The config is the flake in `flake` (/etc/nix-config on a machine installed
@@ -194,6 +195,22 @@ let
         echo "rebuild: building the installer ISO from $src"
         nix build "$ref" --no-write-lock-file --out-link "$out" --print-build-logs "$@"
         echo "rebuild: $(ls "$out"/iso/*.iso)"
+
+        # Only the newest ISO is kept: stray `nix build` result links (in the
+        # checkout, or here) keep older ISOs alive, and are easy to boot by
+        # mistake; remove them, then collect what they held.
+        local link
+        for link in "$src"/result* "$src"/installs/iso/result* "$PWD"/result*; do
+          if [ -L "$link" ] && [ "$(realpath -s "$link")" != "$(realpath -s "$out")" ] \
+             && [[ $(readlink "$link") == /nix/store/* ]]; then
+            echo "rebuild: removing the old build link $link"
+            rm "$link"
+          fi
+        done
+        echo "rebuild: collecting garbage (older ISOs)"
+        local as_root=()
+        if [ "$(id -u)" -ne 0 ]; then as_root=(/run/wrappers/bin/sudo); fi
+        "''${as_root[@]}" nix-collect-garbage 2>&1 | tail -n1
       }
 
       case "''${1:-}" in
