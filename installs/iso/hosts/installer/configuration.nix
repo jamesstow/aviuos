@@ -519,6 +519,13 @@ in
           sed -n '/^hostname:/,/^[^ ]/p' $out/etc/calamares/modules/users.conf | grep -q 'location: *Transient' \
             || { echo "users.conf hostname patch failed" >&2; exit 1; }
 
+          # The Users page as QML (usersq), so it can ask for a GitHub account
+          # (calamares/usersq.qml): the same settings as the stock users page,
+          # plus where to find the page.
+          { cat $out/etc/calamares/modules/users.conf; echo; echo "qmlSearch: branding"; } \
+            > $out/etc/calamares/modules/usersq.conf
+          cp ${calamares}/usersq.qml $out/share/calamares/branding/nixos/usersq.qml
+
           # Internet is a warning, not a requirement: the ISO installs
           # offline (the base and the standard system are on the disc).
           sed -i '/^    required:/,$ {/^        - internet$/d}' \
@@ -535,10 +542,11 @@ in
             -e 's/^  - nixos$/  - aviuos/' \
             -e 's/^- module:   nixos$/- module:   aviuos/' \
             -e '/^  - packagechooser$/d' \
+            -e 's/^  - users$/  - usersq/' \
             -e 's/^  - notesqml@unfree$/  - notesqml@setup\n  - notesqml@features/' \
             -e '/^instances:$/a - id:       setup\n  module:   notesqml\n  config:   setup.conf\n- id:       features\n  module:   notesqml\n  config:   features.conf' \
             "$settings"
-          for want in '^  - aviuos$' '^  - notesqml@setup$' '^- id:       setup$' \
+          for want in '^  - aviuos$' '^  - notesqml@setup$' '^- id:       setup$' '^  - usersq$' \
                       '^  - notesqml@features$' '^- id:       features$'; do
             grep -q "$want" "$settings" || { echo "settings.conf patch failed: $want" >&2; exit 1; }
           done

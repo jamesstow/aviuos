@@ -5,12 +5,11 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import org.kde.kirigami as Kirigami
 
-// The "Accounts and configuration" page: a GitHub account (for the account
-// picture and SSH login keys), and whether to install from an existing
-// configuration repository instead of starting a new one. Answers go into
-// globalstorage, where the aviuos job reads them:
+// The "Source" page: whether to install from an existing configuration
+// repository instead of starting a new one. (The GitHub account is on the
+// Users page, usersq.qml.) Answers go into globalstorage, where the aviuos
+// job reads them:
 //
-//   aviuos_github        GitHub username, or ""
 //   aviuos_repo_mode     "new" (from the template) or "existing"
 //   aviuos_repo_url      the repository, as typed
 //   aviuos_repo_private  true: clone over SSH with the key shown below
@@ -25,7 +24,6 @@ Page {
     width: parent.width
     height: parent.height
 
-    property string github: ""
     property bool existing: false
     property bool isPrivate: false
     property bool newHost: true
@@ -36,7 +34,6 @@ Page {
     property string lookup: ""      // status of that lookup
 
     function save() {
-        Global.insert("aviuos_github", github.trim());
         Global.insert("aviuos_repo_mode", existing ? "existing" : "new");
         Global.insert("aviuos_repo_url", repoUrl.trim());
         Global.insert("aviuos_repo_private", isPrivate);
@@ -128,44 +125,7 @@ Page {
             width: scroll.availableWidth
             spacing: Kirigami.Units.largeSpacing
 
-            // GitHub account ------------------------------------------------
-            Kirigami.Heading { level: 3; text: qsTr("GitHub account") }
-
-            CheckBox {
-                id: hasGithub
-                text: qsTr("I have a GitHub account")
-                onToggled: { if (!checked) page.github = ""; page.save(); }
-            }
-            RowLayout {
-                visible: hasGithub.checked
-                Layout.leftMargin: Kirigami.Units.gridUnit * 2
-                spacing: Kirigami.Units.largeSpacing
-                Image {
-                    Layout.preferredWidth: Kirigami.Units.gridUnit * 3
-                    Layout.preferredHeight: Kirigami.Units.gridUnit * 3
-                    fillMode: Image.PreserveAspectFit
-                    source: page.github.trim() !== "" ? "https://github.com/" + page.github.trim() + ".png?size=96" : ""
-                }
-                ColumnLayout {
-                    Layout.fillWidth: true
-                    TextField {
-                        Layout.fillWidth: true
-                        placeholderText: qsTr("username")
-                        text: page.github
-                        onTextEdited: { page.github = text; page.save(); }
-                    }
-                    Label {
-                        Layout.fillWidth: true
-                        wrapMode: Text.WordWrap
-                        opacity: 0.75
-                        text: qsTr("Its profile picture becomes your account picture, and its public SSH " +
-                                   "keys can log in to this machine. Both are saved in /etc/nix-config.")
-                    }
-                }
-            }
-
-            // Configuration repository -------------------------------------
-            Kirigami.Heading { level: 3; text: qsTr("Configuration") }
+            Kirigami.Heading { level: 3; text: qsTr("Where this machine's configuration comes from") }
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
