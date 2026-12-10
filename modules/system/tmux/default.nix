@@ -24,12 +24,16 @@ in
     programs.tmux = {
       enable = true;
 
+      # Everything before the plugins, the order TPM gave it (`run tpm` at
+      # the end): several plugins fill in placeholders in the status bar as
+      # they load, so it must already be set.
       extraConfigBeforePlugins = builtins.readFile ./settings.conf
         # The login shell is used otherwise; zsh when the system has it set
         # up (/usr/bin/zsh doesn't exist on NixOS).
         + lib.optionalString config.programs.zsh.enable ''
           set-option -g default-shell /run/current-system/sw/bin/zsh
-        '';
+        ''
+        + builtins.readFile ./look.conf;
 
       # Catppuccin first: the others draw with its colours.
       plugins = (with pkgs.tmuxPlugins; [
@@ -49,7 +53,11 @@ in
         named-snapshot
       ]);
 
-      extraConfig = builtins.readFile ./look.conf;
+      # -F expands the colours when it's set, so this one needs Catppuccin
+      # loaded first.
+      extraConfig = ''
+        set -gF window-status-separator "#[bg=#{@thm_bg},fg=#{@thm_overlay_0}]│"
+      '';
     };
   };
 }
