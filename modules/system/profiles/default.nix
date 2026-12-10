@@ -1,4 +1,4 @@
-{ config, lib, ... }:
+{ config, lib, options, ... }:
 
 # Curated bundles of aviuos modules and features, so any install can opt in
 # with one line. The installer ISO's machines use profiles.desktop, and so
@@ -14,12 +14,13 @@ in
   options.aviuos.profiles = {
     desktop.enable = lib.mkEnableOption ''
       the everyday desktop: Plasma with the aviuos look, audio, Bluetooth,
-      printing, a browser, gaming and media apps, the app store, Neovim
-      (LazyVim) and tmux, devenv and direnv, Tailscale, KVM virtual
-      machines, firmware updates and sensible Nix housekeeping. Leaves out
-      the specialist features and modules (development, security, office,
-      k3s, podman, ...) and the hardware-specific ones (openrgb, ups,
-      laptop), which a host adds itself
+      printing, every feature's standard set of apps (browsers, gaming,
+      media, development, office, security, communication), the app store,
+      Neovim (LazyVim) and tmux, devenv and direnv, Tailscale, nightly
+      updates, KVM virtual machines, firmware updates and sensible Nix
+      housekeeping. Leaves out the specialist modules (k3s, podman, ...)
+      and the hardware-specific ones (openrgb, ups, laptop), which a host
+      adds itself
     '';
   };
 
@@ -57,12 +58,12 @@ in
       # KVM VMs with virt-manager, ready to use.
       virtualisation.enable = lib.mkDefault true;
 
-      # The standard set of each (features/).
-      features = {
-        browsers.enable = lib.mkDefault true;
-        gaming.enable   = lib.mkDefault true;
-        media.enable    = lib.mkDefault true;
-      };
+      # Every feature (features/), each with its standard set: browsers,
+      # gaming, media, development, office, security, communication, and any
+      # added later. The installer records each one ticked or unticked, which
+      # wins over this; a host turns one off with features.<name>.enable = false.
+      features = lib.genAttrs (lib.attrNames options.aviuos.features)
+        (_: { enable = lib.mkDefault true; });
     };
 
     # Device firmware (Wi-Fi, GPUs, ...) and CPU microcode fixes.

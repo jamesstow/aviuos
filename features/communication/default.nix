@@ -1,6 +1,6 @@
 { config, lib, pkgs, aviuosLib, ... }:
 
-# Documents, mail, notes and chat.
+# Chat: WhatsApp as standard, Slack as an extra.
 
 aviuosLib.mkFeature { inherit config lib; } {
   name        = "communication";
