@@ -19,6 +19,9 @@
 # from the ISO), at nixosConfigurations.<hostname>. A checkout that isn't
 # yours (root's /etc/nix-config) is handled as root, via sudo.
 #
+# After a successful switch or boot it keeps the newest keepGenerations
+# system generations (5 by default) and collects the garbage.
+#
 # It only rebuilds from a committed tree (`rebuild dirty`, or REBUILD_ALLOW_DIRTY=1, to override)
 # and names the generation after what it is and where it came from:
 #   <nixos version>-<build time>-<commit subject>-<short sha>
@@ -129,8 +132,32 @@ let
         local sudo_flag=()
         if [ "$(id -u)" -ne 0 ]; then sudo_flag=(--sudo); fi
         echo "rebuild: nixos-rebuild $action, $flake#$host, generation $label"
-        exec /run/current-system/sw/bin/nixos-rebuild "$action" "''${sudo_flag[@]}" --impure \
+        /run/current-system/sw/bin/nixos-rebuild "$action" "''${sudo_flag[@]}" --impure \
           "''${base_args[@]}" --flake "$flake#$host" "$@"
+
+        case "$action" in switch|boot) clean_up ;; esac
+      }
+
+      # After a successful switch or boot: keep the newest ${toString cfg.keepGenerations}
+      # system generations, rewrite the boot menu so it only lists those, and
+      # collect the garbage they leave. keepGenerations = 0 turns this off.
+      clean_up() {
+        local keep=${toString cfg.keepGenerations}
+        [ "$keep" -gt 0 ] || return 0
+        local as_root=()
+        if [ "$(id -u)" -ne 0 ]; then as_root=(/run/wrappers/bin/sudo); fi
+        local profile=/nix/var/nix/profiles/system
+        local before after
+        before=$(nix-env --profile "$profile" --list-generations | wc -l)
+        "''${as_root[@]}" nix-env --profile "$profile" --delete-generations "+$keep" >/dev/null
+        after=$(nix-env --profile "$profile" --list-generations | wc -l)
+        if [ "$after" -lt "$before" ]; then
+          echo "rebuild: removed $((before - after)) old generation(s), keeping the newest $keep"
+          # The boot menu still lists the removed ones until it's rewritten.
+          "''${as_root[@]}" "$profile/bin/switch-to-configuration" boot >/dev/null
+        fi
+        echo "rebuild: collecting garbage"
+        "''${as_root[@]}" nix-collect-garbage 2>&1 | tail -n1
       }
 
       update() {
@@ -197,6 +224,18 @@ in
       default     = config.aviuos.autoUpdate.updateInputs;
       defaultText = lib.literalExpression "config.aviuos.autoUpdate.updateInputs";
       description = "Flake inputs `rebuild update` refreshes.";
+    };
+
+    keepGenerations = lib.mkOption {
+      type        = lib.types.ints.unsigned;
+      default     = config.aviuos.nixSettings.keepGenerations;
+      defaultText = lib.literalExpression "config.aviuos.nixSettings.keepGenerations (5)";
+      description = ''
+        After each successful `rebuild` or `update` (switch or boot), keep
+        only this many system generations, newest first, and collect the
+        garbage. 0 keeps everything.
+      '';
+      example = 10;
     };
 
     baseCheckout = lib.mkOption {
