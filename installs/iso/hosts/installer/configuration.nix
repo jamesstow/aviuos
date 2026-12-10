@@ -43,6 +43,45 @@ let
   # "Accounts and configuration" page, and handed to the new user.
   sshKey = "/run/aviuos-installer/id_ed25519";
 
+  # What this machine is, as Features page item ids, detected at boot
+  # (aviuos-installer-hardware below) so the page can preselect them:
+  # Framework or Pi 5, AMD or NVIDIA graphics, a laptop (battery, or a
+  # laptop chassis), a USB UPS (APC, CyberPower, Eaton), and a QEMU/KVM or
+  # VirtualBox virtual machine (with its guest tools). Anything else stays
+  # Generic PC.
+  hardwareFile = "/run/aviuos-installer/hardware.json";
+  detectHardware = pkgs.writeShellApplication {
+    name = "aviuos-detect-hardware";
+    runtimeInputs = [ pkgs.coreutils pkgs.gnugrep pkgs.jq config.systemd.package ];
+    text = ''
+      ids=()
+      has_display() {  # a PCI display controller from this vendor
+        local d
+        for d in /sys/bus/pci/devices/*; do
+          [[ $(cat "$d/class") == 0x03* && $(cat "$d/vendor") == "$1" ]] && return 0
+        done
+        return 1
+      }
+      has_usb() {
+        grep -qx "$1" /sys/bus/usb/devices/*/idVendor 2>/dev/null
+      }
+      if grep -qi framework /sys/class/dmi/id/sys_vendor 2>/dev/null; then ids+=(framework); fi
+      if grep -qai "raspberry pi 5" /proc/device-tree/model 2>/dev/null; then ids+=(pi5); fi
+      if has_display 0x10de; then ids+=(graphics.nvidia); fi
+      if has_display 0x1002; then ids+=(graphics.amd); fi
+      chassis=$(cat /sys/class/dmi/id/chassis_type 2>/dev/null || true)
+      battery=no
+      for b in /sys/class/power_supply/BAT*; do [ -e "$b" ] && battery=yes; done
+      if [ $battery = yes ] || [[ " 8 9 10 14 31 32 " == *" $chassis "* ]]; then ids+=(laptop); fi
+      case "$(systemd-detect-virt --vm 2>/dev/null || true)" in
+        kvm|qemu) ids+=(qemuGuest) ;;
+        oracle)   ids+=(virtualboxGuest) ;;
+      esac
+      if has_usb 0764 || has_usb 051d || has_usb 0463; then ids+=(ups); fi
+      jq -cn '$ARGS.positional' --args "''${ids[@]}"
+    '';
+  };
+
   # Runs as root (via pkexec) from the Calamares job.
   aviuosInstall = pkgs.writeShellApplication {
     name = "aviuos-install";
@@ -374,6 +413,17 @@ in
     "${modulesPath}/installer/cd-dvd/installation-cd-graphical-calamares-plasma6.nix"
   ];
 
+  systemd.services.aviuos-installer-hardware = {
+    description = "Detect this machine's hardware for the installer";
+    wantedBy    = [ "multi-user.target" ];
+    before      = [ "display-manager.service" ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      install -d -m755 "$(dirname ${hardwareFile})"
+      ${lib.getExe detectHardware} > ${hardwareFile}
+    '';
+  };
+
   systemd.services.aviuos-installer-key = {
     description = "Generate the installer's SSH key";
     wantedBy    = [ "multi-user.target" ];
@@ -433,7 +483,8 @@ in
           cp ${calamares}/features.conf $out/etc/calamares/modules/features.conf
           substitute "${calamares}/notesqml@features.qml" \
             "$out/share/calamares/branding/nixos/notesqml@features.qml" \
-            --replace-fail @features@ "$(cat ${featuresJson})"
+            --replace-fail @features@ "$(cat ${featuresJson})" \
+            --replace-fail @hardwareFile@ ${hardwareFile}
 
           # aviuos branding: the logo in place of the NixOS one, and the
           # sidebar in the Stylix palette rather than NixOS blue.

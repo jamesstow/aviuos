@@ -14,6 +14,9 @@ import org.kde.kirigami as Kirigami
 //      items: [{ id, title, description, default, standard?,
 //                time?: { option, label, default } }] }]
 //
+// Hardware detected when the live system booted (hosts/installer) is
+// preselected: see readDetected.
+//
 // kind "single" (Hardware) is a radio group, "multi" a list of checkboxes,
 // and "feature" one features/<name>: a tick for its standard set that
 // expands to the individual apps and the extras. An id is the option path
@@ -62,6 +65,42 @@ Page {
         for (var s = 0; s < sections.length; s++)
             for (var i = 0; i < sections[s].items.length; i++)
                 on[sections[s].items[i].id] = sections[s].items[i]["default"];
+        save();
+        readDetected();
+    }
+
+    // Hardware found when the live system booted (hosts/installer), as item
+    // ids. Matching items are ticked: in a one-of section (Hardware) the
+    // detected model replaces Generic PC; elsewhere they're added. Nothing
+    // detected leaves the defaults, so Generic PC.
+    property var detected: []
+
+    function readDetected() {
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            try { applyDetected(JSON.parse(xhr.responseText)); } catch (e) { }
+        };
+        xhr.open("GET", "file://@hardwareFile@");
+        xhr.send();
+    }
+
+    function applyDetected(ids) {
+        var found = [];
+        for (var s = 0; s < sections.length; s++) {
+            var sec = sections[s];
+            var hits = sec.items.filter(function (item) { return ids.indexOf(item.id) >= 0; });
+            if (hits.length === 0) continue;
+            for (var i = 0; i < sec.items.length; i++) {
+                var item = sec.items[i];
+                var hit = hits.indexOf(item) >= 0;
+                if (sec.kind === "single") on[item.id] = (item === hits[0]);
+                else if (hit) on[item.id] = true;
+            }
+            hits.forEach(function (item) { found.push(item.title); });
+        }
+        detected = found;
+        revision++;
         save();
     }
 
@@ -188,6 +227,15 @@ Page {
         ColumnLayout {
             width: scroll.availableWidth
             spacing: Kirigami.Units.smallSpacing
+
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: !page.usingRepo
+                type: Kirigami.MessageType.Positive
+                text: page.detected.length > 0
+                    ? qsTr("Detected on this machine, and ticked below: %1.").arg(page.detected.join(", "))
+                    : qsTr("No specific hardware detected, so it's set up as a Generic PC. Change it below if that's wrong.")
+            }
 
             Kirigami.InlineMessage {
                 Layout.fillWidth: true
