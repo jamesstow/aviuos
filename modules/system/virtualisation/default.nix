@@ -37,6 +37,26 @@ in
     # start. That link to libvirt is the NixOS module's doing, not ours.
     programs.virt-manager.enable = true;
 
+    # New VMs: UEFI, the host's CPU passed through, a SPICE display
+    # (clipboard sharing, resizing with the window) and qcow2 disks. System
+    # dconf defaults, so virt-manager's Preferences still change them.
+    programs.dconf.profiles.user.databases = [{
+      settings."org/virt-manager/virt-manager/new-vm" = {
+        firmware       = "uefi";
+        cpu-default    = "host-passthrough";
+        graphics-type  = "spice";
+        storage-format = "qcow2";
+      };
+    }];
+
+    # aviuos in libosinfo's OS database, so a VM made from the aviuos ISO is
+    # recognised and offered 4 CPUs, 8 GB of RAM and a 64 GB disk (see
+    # aviuos.osinfo.xml). This libosinfo looks for local entries in its own
+    # store path, so it's pointed at /etc/osinfo. The file's path within
+    # that is libosinfo's, derived from the entry's id.
+    environment.etc."osinfo/os/github.com/jamesstow-aviuos.xml".source = ./aviuos.osinfo.xml;
+    environment.sessionVariables.OSINFO_LOCAL_DIR = "/etc/osinfo";
+
     # libvirt defines a "default" NAT network but leaves it stopped. Mark it
     # to autostart and start it now; both are no-ops once done.
     systemd.services.libvirt-default-network = {

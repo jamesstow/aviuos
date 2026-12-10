@@ -489,13 +489,15 @@ in
 
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
 
-  # virt-manager (libosinfo) recognises an ISO by its exact volume label, and
-  # knows NixOS's as nixos-graphical-<release>-<arch>; the Plasma image's own
-  # label (nixos-plasma6-...) isn't on its list, so it would ask for the OS.
+  # virt-manager (libosinfo) recognises an ISO by its volume label. The
+  # base's virtualisation module adds aviuos to libosinfo for labels
+  # aviuos-*, with sizes that suit it (NixOS's entry offers 3 GB of RAM,
+  # which the install runs out of). A host without that just asks which OS
+  # it is; NixOS is the right answer.
   isoImage.volumeID = lib.mkForce
-    "nixos-graphical-${config.system.nixos.release}-${pkgs.stdenv.hostPlatform.uname.processor}";
+    "aviuos-${config.system.nixos.release}-${pkgs.stdenv.hostPlatform.uname.processor}";
 
-  # The file is ours, though: aviuos-<version>-<platform>.iso rather than
+  # The file too: aviuos-<version>-<platform>.iso rather than
   # nixos-plasma6-<version>-<platform>.iso.
   image.baseName = lib.mkForce
     "aviuos-${config.system.nixos.label}-${pkgs.stdenv.hostPlatform.system}";
