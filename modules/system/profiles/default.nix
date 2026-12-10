@@ -39,6 +39,7 @@ in
       locale.enable      = lib.mkDefault true;
       nixSettings.enable = lib.mkDefault true;
       terminal.enable    = lib.mkDefault true;
+      zsh.enable         = lib.mkDefault true;
       tools.enable       = lib.mkDefault true;
 
       # Ready to write code from the first boot: Neovim (LazyVim) with
