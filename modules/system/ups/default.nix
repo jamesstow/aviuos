@@ -93,7 +93,7 @@ in
         Restart = "on-failure";
         RestartSec = "30s";
         ExecStop = "${config.power.ups.package}/bin/upsdrvctl -u root stop";
-        TimeoutStopSec = "10s";
+        TimeoutStopSec = "3s";
       };
     };
 
