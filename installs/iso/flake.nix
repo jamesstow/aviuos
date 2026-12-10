@@ -34,11 +34,10 @@
           _module.args = {
             installTemplate = template.nixosConfigurations.machine;
             flakeSources    = lib.unique (inputSources nix-base);
-            # The public base repo installed machines follow, unless the user
-            # picks another on the installer's "Base configuration" page.
-            # Keep in step with inputs.nix-base.url in ./template/flake.nix.
-            defaultBaseRepo = "github:jamesstow/aviuos";
           };
+          # The public base installed machines follow. Keep in step with
+          # inputs.nix-base.url in ./template/flake.nix.
+          aviuos.installer.defaultBaseRepo = "github:jamesstow/aviuos";
         }];
       };
     in {

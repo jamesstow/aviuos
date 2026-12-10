@@ -1,13 +1,15 @@
-{ config, lib, pkgs, modulesPath, plasma-manager, installTemplate, flakeSources, defaultBaseRepo, ... }:
+{ config, lib, pkgs, modulesPath, plasma-manager, installTemplate, flakeSources, ... }:
 
 # The live installer ISO: nixpkgs' Plasma 6 Calamares image, with the last
 # install step swapped for one that sets the machine up as a small flake in
-# /etc/nix-config (see ../../template) following a shared base repo on GitHub,
-# instead of a standalone /etc/nixos. The base is defaultBaseRepo (see
-# ../../flake.nix), which only a downstream flake changes. An "Accounts and
-# configuration" page takes an optional GitHub account (account picture,
-# SSH login keys) and can install from an existing configuration repository
-# instead of the template, public or private (with an SSH key made at boot).
+# /etc/nix-config (see ../../template) following a shared base repo, instead
+# of a standalone /etc/nixos. The name, the base repo, the copy of the base
+# on the disc and the template are aviuos.installer options (./options.nix),
+# set by ../../flake.nix; a downstream flake building its own ISO sets its
+# own. The Users page takes an optional GitHub account (account picture,
+# SSH login keys); the "Source" page can install from an existing
+# configuration repository instead of the template, public or private (with
+# an SSH key made at boot).
 #
 # Works offline. The ISO carries:
 #   - a copy of the base (this repo minus installs/, so no estate's config
@@ -22,21 +24,8 @@
 # included below.
 
 let
-  # The repo root, as copied into the store along with this flake.
-  repoRoot = ../../../..;
-
-  # The base as shipped on the ISO: everything except installs/.
-  repoSrc = builtins.path {
-    name   = "aviuos-base";
-    path   = repoRoot;
-    filter = path: _type:
-      let rel = lib.removePrefix (toString repoRoot + "/") (toString path); in
-      !(lib.elem rel [ "installs" ".git" ".direnv" ])
-      && !(lib.hasPrefix "result" rel)
-      && !(lib.hasPrefix ".devenv" rel);
-  };
-
-  template = ../../template;
+  installer = config.aviuos.installer;
+  template  = installer.template;
 
   # The SSH key for cloning a private configuration repository: made at
   # boot (aviuos-installer-key below), its public half shown on the
@@ -96,8 +85,9 @@ let
       root=$1 machine=$2 hardware=$3 features=$4 settings=$5
 
       # The base a new configuration follows. Not asked in the installer:
-      # a downstream flake building its own ISO sets defaultBaseRepo.
-      base=${lib.escapeShellArg defaultBaseRepo}
+      # a downstream flake building its own ISO sets
+      # aviuos.installer.defaultBaseRepo.
+      base=${lib.escapeShellArg installer.defaultBaseRepo}
 
       host=$(jq -r .host "$settings")
       user=$(jq -r .username "$machine")
@@ -116,7 +106,7 @@ let
       # same path on the live system and on the target, so a flake.lock that
       # points at it is valid both during the install and after it.
       if [ ! -d "$backup" ]; then
-        cp -rT ${repoSrc} "$backup"
+        cp -rT ${installer.baseSource} "$backup"
         chmod -R u+w "$backup"
       fi
       mkdir -p "$root/etc"
@@ -411,7 +401,9 @@ in
 {
   imports = [
     "${modulesPath}/installer/cd-dvd/installation-cd-graphical-calamares-plasma6.nix"
+    ./options.nix
   ];
+
 
   systemd.services.aviuos-installer-hardware = {
     description = "Detect this machine's hardware for the installer";
@@ -567,12 +559,12 @@ in
 
   # "aviuos <version> Installer" in the boot menus (and their titles), and
   # the live system's name; its ID stays nixos, so tools still know it.
-  system.nixos.distroName = "aviuos";
+  system.nixos.distroName = installer.name;
 
   # The file too: aviuos-<version>-<platform>.iso rather than
   # nixos-plasma6-<version>-<platform>.iso.
   image.baseName = lib.mkForce
-    "aviuos-${config.system.nixos.label}-${pkgs.stdenv.hostPlatform.system}";
+    "${installer.fileName}-${config.system.nixos.label}-${pkgs.stdenv.hostPlatform.system}";
 
   # The boot menus and splash in the aviuos look rather than NixOS's:
   # GRUB (UEFI) and syslinux (BIOS) menus on the theme's dark background
