@@ -6,10 +6,11 @@
 #
 # Calamares' earlier pages have already partitioned and mounted the target and
 # collected the user's answers in globalstorage. This job turns those answers
-# into machine.json, generates the hardware configuration, then hands both
-# (and the base repo from the "Base configuration" page) to aviuos-install, a
-# privileged script (see hosts/installer/configuration.nix) which lays out the
-# flake and runs nixos-install --flake.
+# into machine.json and the Features page's choices into features.nix,
+# generates the hardware configuration, then hands all three (and the base
+# repo from the "Base configuration" page) to aviuos-install, a privileged
+# script (see hosts/installer/configuration.nix) which lays out the flake
+# and runs nixos-install --flake.
 #
 # Helpers are borrowed from the stock nixos job shipped alongside this one
 # (btrfs subvolume fix, nix progress parsing, proxy passthrough), so they keep
@@ -81,6 +82,42 @@ def is_name(v):
         v.isidentifier() or re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", v) is not None)
 
 
+NIX_KEYWORDS = {"assert", "else", "if", "in", "inherit", "let", "or", "rec", "then", "with"}
+
+
+def features_nix(features, choices):
+    """The Features page's answers as Nix: hosts/<hostname>/features.nix,
+    every option the page showed set explicitly, so they can be read and
+    changed in the machine's config like anything else. Keys are dotted
+    identifiers and values booleans, names or times (see page_answers), so
+    nothing here can produce broken Nix."""
+    def attr(path):
+        return ".".join('"{}"'.format(p) if p in NIX_KEYWORDS else p for p in path.split("."))
+
+    def value(v):
+        return ("true" if v else "false") if isinstance(v, bool) else json.dumps(v)
+
+    settings = {"{}.enable".format(k): v for k, v in features.items()}
+    settings.update(choices)
+    modules = sorted(k for k in settings if not k.startswith("features."))
+    apps = sorted(k for k in settings if k.startswith("features."))
+
+    lines = [
+        "# What was chosen on the installer's Features page. Every option the",
+        "# page showed is set here, so the base's defaults can't change them;",
+        "# anything added to the base later follows its defaults. Change a line",
+        "# and run `rebuild` to apply it.",
+        "{",
+        "  aviuos = {",
+    ]
+    for group in (modules, apps):
+        if group and lines[-1] != "  aviuos = {":
+            lines.append("")
+        lines += ["    {} = {};".format(attr(k), value(settings[k])) for k in group]
+    lines += ["  };", "}", ""]
+    return "\n".join(lines)
+
+
 def machine_settings(gs):
     """The installer's answers, as written to installs/<hostname>/machine.json."""
     bootloader = gs.value("bootLoader")
@@ -124,8 +161,6 @@ def machine_settings(gs):
         "bootDevice": "nodev" if bootloader is None else bootloader["installPath"],
         "encryptedSwap": encrypted_swap,
         "stateVersion": ".".join(version.split(".")[:2])[:5],
-        "features": page_answers(gs, "aviuos_features", is_bool),
-        "choices": page_answers(gs, "aviuos_choices", is_name),
     }
 
 
@@ -139,6 +174,10 @@ def run():
         return ("No user account", "The users page did not record a username.")
 
     machine = machine_settings(gs)
+    features = features_nix(
+        page_answers(gs, "aviuos_features", is_bool),
+        page_answers(gs, "aviuos_choices", is_name),
+    )
 
     status = "Detecting hardware"
     libcalamares.job.setprogress(0.05)
@@ -154,11 +193,14 @@ def run():
     workdir = tempfile.mkdtemp(prefix="aviuos-install-")
     machine_file = os.path.join(workdir, "machine.json")
     hardware_file = os.path.join(workdir, "hardware-configuration.nix")
+    features_file = os.path.join(workdir, "features.nix")
     with open(machine_file, "w") as f:
         json.dump(machine, f, indent=2)
         f.write("\n")
     with open(hardware_file, "w") as f:
         f.write(hardware)
+    with open(features_file, "w") as f:
+        f.write(features)
 
     status = "Installing NixOS"
     libcalamares.job.setprogress(INSTALL_PROGRESS_START)
@@ -167,7 +209,7 @@ def run():
     base_repo = gs.value("aviuos_base_repo") or ""
 
     cmd = ["pkexec"] + stock.generateProxyStrings() + [
-        AVIUOS_INSTALL, root, machine_file, hardware_file, base_repo,
+        AVIUOS_INSTALL, root, machine_file, hardware_file, features_file, base_repo,
     ]
     progress = stock.NixProgress()
     output = ""

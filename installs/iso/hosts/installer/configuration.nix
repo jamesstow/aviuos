@@ -44,7 +44,7 @@ let
       config.system.build.nixos-install
     ];
     text = ''
-      root=$1 machine=$2 hardware=$3 base=''${4:-}
+      root=$1 machine=$2 hardware=$3 features=$4 base=''${5:-}
 
       # The repo ends up quoted in flake.nix, so only accept flake-reference
       # characters; anything else falls back to the default.
@@ -74,6 +74,7 @@ let
       [ "$user" = user ]    || mv "$repo/users/user"    "$repo/users/$user"
       install -m644 "$machine"  "$repo/machine.json"
       install -m644 "$hardware" "$repo/hosts/$host/hardware-configuration.nix"
+      install -m644 "$features" "$repo/hosts/$host/features.nix"
       sed -i "s|^  inputs.nix-base.url = .*|  inputs.nix-base.url = \"$base\";|" "$repo/flake.nix"
 
       # Flakes only see files git knows about; the history also records

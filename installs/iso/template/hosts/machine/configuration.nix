@@ -2,31 +2,15 @@
 
 # The installer's answers live in ../../machine.json rather than being pasted
 # into this file, so odd characters in a name can never produce broken Nix.
+# The Features page's choices are in ./features.nix, as plain options.
 # Override anything below by setting it here directly.
 
 let
   m = builtins.fromJSON (builtins.readFile ../../machine.json);
 in
 {
-  # What was chosen on the installer's "Features" page, keyed by option path
-  # under aviuos:
-  #   features  { "podman": true, "graphics.nvidia": false } sets
-  #             aviuos.podman.enable and aviuos.graphics.nvidia.enable
-  #   choices   { "features.browsers.selected": "firefox" } sets
-  #             aviuos.features.browsers.selected
-  # Every choice the page showed is recorded, at normal priority, so the
-  # base's defaults (all mkDefault) can never override them; features added
-  # to the base later follow its defaults. Edit machine.json to change them,
-  # or set the options here instead.
-  imports = [{
-    aviuos = lib.foldl lib.recursiveUpdate { }
-      (lib.mapAttrsToList
-        (id: on: lib.setAttrByPath (lib.splitString "." id ++ [ "enable" ]) on)
-        (m.features or { })
-      ++ lib.mapAttrsToList
-        (path: value: lib.setAttrByPath (lib.splitString "." path) value)
-        (m.choices or { }));
-  }];
+  # What was chosen on the installer's "Features" page, one option per line.
+  imports = [ ./features.nix ];
 
   networking.hostName = m.hostname;
 

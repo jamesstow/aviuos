@@ -10,7 +10,5 @@
   "firmware": "efi",
   "bootDevice": "nodev",
   "encryptedSwap": [],
-  "stateVersion": "26.11",
-  "features": {},
-  "choices": {}
+  "stateVersion": "26.11"
 }
