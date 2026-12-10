@@ -139,7 +139,7 @@ let
       add_user() {
         [ -e "$repo/users/$user" ] && return 0
         mkdir -p "$repo/users"
-        cp -rT --no-preserve=mode,ownership ${template}/users/user "$repo/users/$user"
+        cp -rT --no-preserve=mode,ownership ${template}/users/${installer.templateUser} "$repo/users/$user"
         jq '{ username, fullname, stateVersion }' "$machine" > "$repo/users/$user/user.json"
       }
 

@@ -76,5 +76,11 @@ in
         users/user are renamed for the machine).
       '';
     };
+
+    templateUser = lib.mkOption {
+      type        = lib.types.str;
+      default     = "user";
+      description = "The user directory in the template (users/<templateUser>), renamed to the installed user.";
+    };
   };
 }
