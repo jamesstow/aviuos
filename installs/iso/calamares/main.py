@@ -6,11 +6,12 @@
 #
 # Calamares' earlier pages have already partitioned and mounted the target and
 # collected the user's answers in globalstorage. This job turns those answers
-# into machine.json and the Features page's choices into features.nix,
-# generates the hardware configuration, then hands all three (and the base
-# repo from the "Base configuration" page) to aviuos-install, a privileged
-# script (see hosts/installer/configuration.nix) which lays out the flake
-# and runs nixos-install --flake.
+# into machine.json, the Features page's choices into features.nix and the
+# "Accounts and configuration" page's into install.json, generates the
+# hardware configuration, then hands them all to aviuos-install, a
+# privileged script (see hosts/installer/configuration.nix) which lays out
+# the flake (from the template, or an existing repository) and runs
+# nixos-install --flake.
 #
 # Helpers are borrowed from the stock nixos job shipped alongside this one
 # (btrfs subvolume fix, nix progress parsing, proxy passthrough), so they keep
@@ -164,6 +165,41 @@ def machine_settings(gs):
     }
 
 
+GITHUB_REPO = re.compile(
+    r"^(?:github:|https://github\.com/|git@github\.com:)?([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+OTHER_REPO = re.compile(r"^(?:https://|ssh://|git@)[A-Za-z0-9._~:/@%+-]+$")
+HOST_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9-]{0,62}$")
+GITHUB_USER = re.compile(r"^[A-Za-z0-9](?:[A-Za-z0-9-]{0,37}[A-Za-z0-9])?$")
+
+
+def install_settings(gs, hostname):
+    """The "Accounts and configuration" page's answers, checked, for
+    aviuos-install's install.json. Returns (settings, error)."""
+    github = (gs.value("aviuos_github") or "").strip()
+    if github and not GITHUB_USER.match(github):
+        return None, "\"{}\" isn't a GitHub username.".format(github)
+
+    settings = {"github": github, "repo": "", "private": False, "hostMode": "new", "host": hostname}
+    if gs.value("aviuos_repo_mode") != "existing":
+        return settings, None
+
+    url = (gs.value("aviuos_repo_url") or "").strip()
+    private = gs.value("aviuos_repo_private") is True
+    host = (gs.value("aviuos_host_name") or "").strip()
+    gh = GITHUB_REPO.match(url)
+    if gh:
+        owner, name = gh.groups()
+        url = ("git@github.com:{}/{}.git" if private else "https://github.com/{}/{}.git").format(owner, name)
+    elif not OTHER_REPO.match(url):
+        return None, "\"{}\" isn't a repository address (github:owner/repo, https://…, or git@host:path).".format(url)
+    if not HOST_NAME.match(host):
+        return None, "\"{}\" isn't a valid host name.".format(host)
+
+    settings.update(repo=url, private=private, host=host,
+                    hostMode="existing" if gs.value("aviuos_host_mode") == "existing" else "new")
+    return settings, None
+
+
 def run():
     global status
     gs = libcalamares.globalstorage
@@ -174,10 +210,19 @@ def run():
         return ("No user account", "The users page did not record a username.")
 
     machine = machine_settings(gs)
-    features = features_nix(
-        page_answers(gs, "aviuos_features", is_bool),
-        page_answers(gs, "aviuos_choices", is_name),
-    )
+    settings, problem = install_settings(gs, machine["hostname"])
+    if problem:
+        return ("Accounts and configuration", problem)
+    machine["hostname"] = settings["host"]
+    # With an existing repository it decides what's installed; a new host in
+    # it starts with the base's defaults.
+    if settings["repo"]:
+        features = features_nix({}, {})
+    else:
+        features = features_nix(
+            page_answers(gs, "aviuos_features", is_bool),
+            page_answers(gs, "aviuos_choices", is_name),
+        )
 
     status = "Detecting hardware"
     libcalamares.job.setprogress(0.05)
@@ -194,6 +239,7 @@ def run():
     machine_file = os.path.join(workdir, "machine.json")
     hardware_file = os.path.join(workdir, "hardware-configuration.nix")
     features_file = os.path.join(workdir, "features.nix")
+    settings_file = os.path.join(workdir, "install.json")
     with open(machine_file, "w") as f:
         json.dump(machine, f, indent=2)
         f.write("\n")
@@ -201,15 +247,14 @@ def run():
         f.write(hardware)
     with open(features_file, "w") as f:
         f.write(features)
+    with open(settings_file, "w") as f:
+        json.dump(settings, f, indent=2)
 
     status = "Installing NixOS"
     libcalamares.job.setprogress(INSTALL_PROGRESS_START)
 
-    # From the "Base configuration" page; empty means the default.
-    base_repo = gs.value("aviuos_base_repo") or ""
-
     cmd = ["pkexec"] + stock.generateProxyStrings() + [
-        AVIUOS_INSTALL, root, machine_file, hardware_file, features_file, base_repo,
+        AVIUOS_INSTALL, root, machine_file, hardware_file, features_file, settings_file,
     ]
     progress = stock.NixProgress()
     output = ""

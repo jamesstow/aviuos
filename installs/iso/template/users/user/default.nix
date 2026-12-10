@@ -4,12 +4,12 @@
 # programs and dotfiles here.
 
 let
-  m = builtins.fromJSON (builtins.readFile ../../machine.json);
+  u = builtins.fromJSON (builtins.readFile ./user.json);
 in
 {
   home = {
-    username      = m.username;
-    homeDirectory = "/home/${m.username}";
-    stateVersion  = m.stateVersion;
+    username      = u.username;
+    homeDirectory = "/home/${u.username}";
+    stateVersion  = u.stateVersion;
   };
 }

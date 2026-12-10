@@ -1,12 +1,12 @@
 { lib, ... }:
 
-# The installer's answers live in ../../machine.json rather than being pasted
+# The installer's answers live in ./machine.json rather than being pasted
 # into this file, so odd characters in a name can never produce broken Nix.
 # The Features page's choices are in ./features.nix, as plain options.
 # Override anything below by setting it here directly.
 
 let
-  m = builtins.fromJSON (builtins.readFile ../../machine.json);
+  m = builtins.fromJSON (builtins.readFile ./machine.json);
 in
 {
   # What was chosen on the installer's "Features" page, one option per line.

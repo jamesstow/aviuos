@@ -48,6 +48,16 @@ Page {
     property var on: ({})
     property int revision: 0
 
+    // Installing from an existing configuration repository (the previous
+    // page): the repository decides what's installed, so this page has
+    // nothing to choose. Calamares can't skip a page conditionally, so it
+    // says so and greys out; the install job ignores its answers then.
+    property bool usingRepo: false
+    Timer {
+        interval: 500; running: true; repeat: true
+        onTriggered: page.usingRepo = Global.value("aviuos_repo_mode") === "existing"
+    }
+
     Component.onCompleted: {
         for (var s = 0; s < sections.length; s++)
             for (var i = 0; i < sections[s].items.length; i++)
@@ -179,6 +189,14 @@ Page {
             width: scroll.availableWidth
             spacing: Kirigami.Units.smallSpacing
 
+            Kirigami.InlineMessage {
+                Layout.fillWidth: true
+                visible: page.usingRepo
+                type: Kirigami.MessageType.Information
+                text: qsTr("You're installing from your own configuration repository, which decides " +
+                           "what this machine has. Nothing here applies; just continue.")
+            }
+
             Label {
                 Layout.fillWidth: true
                 wrapMode: Text.WordWrap
@@ -194,6 +212,7 @@ Page {
 
                 delegate: ColumnLayout {
                     id: section
+                    enabled: !page.usingRepo
                     Layout.fillWidth: true
                     Layout.topMargin: Kirigami.Units.largeSpacing
                     spacing: 0

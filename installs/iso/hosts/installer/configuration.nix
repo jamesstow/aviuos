@@ -3,8 +3,11 @@
 # The live installer ISO: nixpkgs' Plasma 6 Calamares image, with the last
 # install step swapped for one that sets the machine up as a small flake in
 # /etc/nix-config (see ../../template) following a shared base repo on GitHub,
-# instead of a standalone /etc/nixos. A "Base configuration" page lets the
-# user pick that repo; it defaults to defaultBaseRepo (see ../../flake.nix).
+# instead of a standalone /etc/nixos. The base is defaultBaseRepo (see
+# ../../flake.nix), which only a downstream flake changes. An "Accounts and
+# configuration" page takes an optional GitHub account (account picture,
+# SSH login keys) and can install from an existing configuration repository
+# instead of the template, public or private (with an SSH key made at boot).
 #
 # Works offline. The ISO carries:
 #   - a copy of the base (this repo minus installs/, so no estate's config
@@ -35,28 +38,40 @@ let
 
   template = ../../template;
 
+  # The SSH key for cloning a private configuration repository: made at
+  # boot (aviuos-installer-key below), its public half shown on the
+  # "Accounts and configuration" page, and handed to the new user.
+  sshKey = "/run/aviuos-installer/id_ed25519";
+
   # Runs as root (via pkexec) from the Calamares job.
   aviuosInstall = pkgs.writeShellApplication {
     name = "aviuos-install";
     runtimeInputs = [
-      pkgs.coreutils pkgs.gnused pkgs.jq pkgs.git
+      pkgs.coreutils pkgs.gnused pkgs.jq pkgs.git pkgs.curl pkgs.openssh
       config.nix.package
       config.system.build.nixos-install
     ];
     text = ''
-      root=$1 machine=$2 hardware=$3 features=$4 base=''${5:-}
+      # install.json (from the "Accounts and configuration" page, checked by
+      # the Calamares job): { github, repo, private, hostMode, host }.
+      root=$1 machine=$2 hardware=$3 features=$4 settings=$5
 
-      # The repo ends up quoted in flake.nix, so only accept flake-reference
-      # characters; anything else falls back to the default.
-      if [ -z "$base" ] || ! [[ $base =~ ^[A-Za-z0-9+:/._~?=\&%@-]+$ ]]; then
-        base=${lib.escapeShellArg defaultBaseRepo}
-      fi
+      # The base a new configuration follows. Not asked in the installer:
+      # a downstream flake building its own ISO sets defaultBaseRepo.
+      base=${lib.escapeShellArg defaultBaseRepo}
 
-      host=$(jq -r .hostname "$machine")
+      host=$(jq -r .host "$settings")
       user=$(jq -r .username "$machine")
+      github=$(jq -r .github "$settings")
+      url=$(jq -r .repo "$settings")
+      private=$(jq -r .private "$settings")
+      hostMode=$(jq -r .hostMode "$settings")
       repo=$root/etc/nix-config
       backup=/etc/aviuos-base
+      key=${sshKey}
       git=(git -C "$repo" -c user.name="aviuos installer" -c user.email="root@$host")
+
+      fail() { echo "$*" >&2; exit 1; }
 
       # The fallback base, as a real directory (not a store symlink) at the
       # same path on the live system and on the target, so a flake.lock that
@@ -68,49 +83,108 @@ let
       mkdir -p "$root/etc"
       cp -rT "$backup" "$root$backup"
 
-      echo "Writing this machine's configuration to /etc/nix-config"
-      cp -rT --no-preserve=mode,ownership ${template} "$repo"
-      [ "$host" = machine ] || mv "$repo/hosts/machine" "$repo/hosts/$host"
-      [ "$user" = user ]    || mv "$repo/users/user"    "$repo/users/$user"
-      install -m644 "$machine"  "$repo/machine.json"
-      install -m644 "$hardware" "$repo/hosts/$host/hardware-configuration.nix"
-      install -m644 "$features" "$repo/hosts/$host/features.nix"
-      sed -i "s|^  inputs.nix-base.url = .*|  inputs.nix-base.url = \"$base\";|" "$repo/flake.nix"
+      # A host from the template: hosts/<host>, with this machine's answers.
+      add_host() {
+        [ -e "$repo/hosts/$host" ] && fail "The repository already has a host called $host. Go back and pick it as an existing host, or choose another name."
+        mkdir -p "$repo/hosts"
+        cp -rT --no-preserve=mode,ownership ${template}/hosts/machine "$repo/hosts/$host"
+        install -m644 "$machine"  "$repo/hosts/$host/machine.json"
+        install -m644 "$features" "$repo/hosts/$host/features.nix"
+      }
 
-      # Flakes only see files git knows about; the history also records
-      # every base update auto-update applies later.
-      "''${git[@]}" init -q -b main
+      # The user from the template, unless the repository has them already.
+      add_user() {
+        [ -e "$repo/users/$user" ] && return 0
+        mkdir -p "$repo/users"
+        cp -rT --no-preserve=mode,ownership ${template}/users/user "$repo/users/$user"
+        jq '{ username, fullname, stateVersion }' "$machine" > "$repo/users/$user/user.json"
+      }
+
+      if [ -z "$url" ]; then
+        echo "Writing this machine's configuration to /etc/nix-config"
+        mkdir -p "$repo"
+        cp --no-preserve=mode,ownership ${template}/flake.nix "$repo/flake.nix"
+        add_host
+        add_user
+        sed -i "s|^  inputs.nix-base.url = .*|  inputs.nix-base.url = \"$base\";|" "$repo/flake.nix"
+        # Flakes only see files git knows about; the history also records
+        # every base update auto-update applies later.
+        "''${git[@]}" init -q -b main
+      else
+        echo "Cloning $url into /etc/nix-config"
+        if [ "$private" = true ]; then
+          GIT_SSH_COMMAND="ssh -i $key -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=$key.known_hosts"
+          export GIT_SSH_COMMAND
+        fi
+        git clone -q "$url" "$repo" \
+          || fail "Couldn't clone $url. For a private repository, check the key shown in the installer was added to it."
+        if [ "$hostMode" = new ]; then
+          add_host
+          add_user
+        else
+          [ -d "$repo/hosts/$host" ] \
+            || fail "The repository has no hosts/$host. Go back and choose one of its hosts, or a new one."
+        fi
+      fi
+      install -m644 "$hardware" "$repo/hosts/$host/hardware-configuration.nix"
+
+      # The GitHub account's picture and public SSH keys, next to the user
+      # (the template's user module picks them up). Best effort: offline, or
+      # an account without keys, just goes without.
+      if [ -n "$github" ] && [ -d "$repo/users/$user" ]; then
+        curl -fsSL --max-time 15 "https://github.com/$github.png?size=256" \
+          -o "$repo/users/$user/avatar.png" || rm -f "$repo/users/$user/avatar.png"
+        if curl -fsSL --max-time 15 "https://github.com/$github.keys" -o "$repo/users/$user/github.keys" \
+           && [ -s "$repo/users/$user/github.keys" ]; then :; else rm -f "$repo/users/$user/github.keys"; fi
+      fi
+
       "''${git[@]}" add -A
       "''${git[@]}" commit -q -m "Install $host from the aviuos ISO"
 
-      echo "Fetching the base configuration from $base"
-      # connect-timeout: offline, give up quickly rather than hang.
-      if nix flake lock "$repo" --option connect-timeout 5 \
-         && nix eval --raw --option connect-timeout 5 \
-              "$repo#nixosConfigurations.$host.config.system.build.toplevel.drvPath" >/dev/null
-      then
-        echo "Using the base from $base"
+      if [ -z "$url" ]; then
+        echo "Fetching the base configuration from $base"
+        # connect-timeout: offline, give up quickly rather than hang.
+        if nix flake lock "$repo" --option connect-timeout 5 \
+           && nix eval --raw --option connect-timeout 5 \
+                "$repo#nixosConfigurations.$host.config.system.build.toplevel.drvPath" >/dev/null
+        then
+          echo "Using the base from $base"
+        else
+          echo "Could not fetch or build $base; using the copy from the installer."
+          echo "Auto-update switches to $base once the machine is online."
+          rm -f "$repo/flake.lock"
+          nix flake lock "$repo" --override-input nix-base "path:$backup"
+        fi
+        "''${git[@]}" add flake.lock
+        "''${git[@]}" commit -q -m "Lock the base configuration"
       else
-        echo "Could not fetch or build $base; using the copy from the installer."
-        echo "Auto-update switches to $base once the machine is online."
-        rm -f "$repo/flake.lock"
-        nix flake lock "$repo" --override-input nix-base "path:$backup"
+        # The repository's own lock and inputs; it has to evaluate as is.
+        nix eval --raw "$repo#nixosConfigurations.$host.config.system.build.toplevel.drvPath" >/dev/null \
+          || fail "nixosConfigurations.$host in $url doesn't evaluate (see above). It needs to build with the aviuos base's lib.mkOutputs and a hosts/ directory."
+        echo "Committed locally; push /etc/nix-config from the new machine when ready."
       fi
-      "''${git[@]}" add flake.lock
-      "''${git[@]}" commit -q -m "Lock the base configuration"
 
       chmod 755 "$root"
 
       echo "Installing $host"
       # build-dir: the chroot store sits under /tmp, which Nix refuses as a
       # parent of its build directory.
-      exec nixos-install \
+      nixos-install \
         --no-root-passwd \
         --root "$root" \
         --flake "$repo#$host" \
         --log-format internal-json \
         --option connect-timeout 5 \
         --option build-dir /nix/var/nix/builds
+
+      # The installer's SSH key, for a private repository: now the user's
+      # own, so the new machine can pull and push it too.
+      if [ "$private" = true ] && ids=$(grep "^$user:" "$root/etc/passwd" | cut -d: -f3,4); then
+        install -d -m700 "$root/home/$user/.ssh"
+        install -m600 "$key"     "$root/home/$user/.ssh/id_ed25519"
+        install -m644 "$key.pub" "$root/home/$user/.ssh/id_ed25519.pub"
+        chown -R "$ids" "$root/home/$user/.ssh"
+      fi
     '';
   };
 
@@ -296,7 +370,33 @@ in
     "${modulesPath}/installer/cd-dvd/installation-cd-graphical-calamares-plasma6.nix"
   ];
 
+  systemd.services.aviuos-installer-key = {
+    description = "Generate the installer's SSH key";
+    wantedBy    = [ "multi-user.target" ];
+    before      = [ "display-manager.service" ];
+    path        = [ pkgs.openssh ];
+    serviceConfig.Type = "oneshot";
+    script = ''
+      install -d -m755 "$(dirname ${sshKey})"
+      [ -e ${sshKey} ] || ssh-keygen -q -t ed25519 -N "" -C aviuos-installer -f ${sshKey}
+      chmod 644 ${sshKey}.pub
+    '';
+  };
+
   nixpkgs.overlays = [
+    # Calamares pages are QML, which may only read local files (the SSH
+    # public key) with QML_XHR_ALLOW_FILE_READ set. Calamares starts through
+    # pkexec, which drops the environment, so it's set by a wrapper.
+    (final: prev: {
+      calamares-nixos = final.symlinkJoin {
+        name  = "calamares-nixos-aviuos";
+        paths = [ prev.calamares-nixos ];
+        nativeBuildInputs = [ final.makeWrapper ];
+        postBuild = ''
+          wrapProgram $out/bin/calamares --set QML_XHR_ALLOW_FILE_READ 1
+        '';
+      };
+    })
     (final: prev: {
       calamares-nixos-extensions = prev.calamares-nixos-extensions.overrideAttrs (old: {
         postInstall = (old.postInstall or "") + ''
@@ -306,11 +406,11 @@ in
           substitute ${calamares}/main.py $out/lib/calamares/modules/aviuos/main.py \
             --replace-fail @aviuosInstall@ ${aviuosInstall}/bin/aviuos-install
 
-          # The "Base configuration" page.
-          cp ${calamares}/baserepo.conf $out/etc/calamares/modules/baserepo.conf
-          substitute "${calamares}/notesqml@baserepo.qml" \
-            "$out/share/calamares/branding/nixos/notesqml@baserepo.qml" \
-            --replace-fail @defaultBase@ ${lib.escapeShellArg defaultBaseRepo}
+          # The "Accounts and configuration" page.
+          cp ${calamares}/setup.conf $out/etc/calamares/modules/setup.conf
+          substitute "${calamares}/notesqml@setup.qml" \
+            "$out/share/calamares/branding/nixos/notesqml@setup.qml" \
+            --replace-fail @sshPublicKey@ ${sshKey}.pub
 
           # The "Features" page, with the feature list baked in.
           cp ${calamares}/features.conf $out/etc/calamares/modules/features.conf
@@ -358,10 +458,10 @@ in
             -e 's/^  - nixos$/  - aviuos/' \
             -e 's/^- module:   nixos$/- module:   aviuos/' \
             -e '/^  - packagechooser$/d' \
-            -e 's/^  - notesqml@unfree$/  - notesqml@baserepo\n  - notesqml@features/' \
-            -e '/^instances:$/a - id:       baserepo\n  module:   notesqml\n  config:   baserepo.conf\n- id:       features\n  module:   notesqml\n  config:   features.conf' \
+            -e 's/^  - notesqml@unfree$/  - notesqml@setup\n  - notesqml@features/' \
+            -e '/^instances:$/a - id:       setup\n  module:   notesqml\n  config:   setup.conf\n- id:       features\n  module:   notesqml\n  config:   features.conf' \
             "$settings"
-          for want in '^  - aviuos$' '^  - notesqml@baserepo$' '^- id:       baserepo$' \
+          for want in '^  - aviuos$' '^  - notesqml@setup$' '^- id:       setup$' \
                       '^  - notesqml@features$' '^- id:       features$'; do
             grep -q "$want" "$settings" || { echo "settings.conf patch failed: $want" >&2; exit 1; }
           done
