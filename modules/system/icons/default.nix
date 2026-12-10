@@ -91,6 +91,24 @@ let
           -extent ${toString rasterSize}x${toString rasterSize} \
           "$raster/${name}.${icon.ext}"
       '') icons));
+
+  # cfg.aliases for the selected theme: next to every file of the target
+  # icon (each size and variant), a link under the alias name, in the same
+  # directory of the same theme. The system profile merges it into the
+  # theme's own directories.
+  aliasPkg = let theme = "${selectedTheme.package}/share/icons/${selectedTheme.name}"; in
+    pkgs.runCommand "aviuos-icon-aliases" { } (''
+      mkdir -p $out
+    '' + lib.concatStrings (lib.mapAttrsToList (alias: target: ''
+      if [ -z "$(find -L ${theme} -name ${lib.escapeShellArg alias}'.*' -print -quit)" ]; then
+        find -L ${theme} -name ${lib.escapeShellArg target}'.*' | while read -r f; do
+          rel=''${f#${theme}/}
+          dir=$out/share/icons/${selectedTheme.name}/$(dirname "$rel")
+          mkdir -p "$dir"
+          ln -s "$f" "$dir/"${lib.escapeShellArg alias}".''${f##*.}"
+        done
+      fi
+    '') cfg.aliases));
 in
 {
   options.aviuos.icons = {
@@ -163,6 +181,21 @@ in
       readOnly    = true;
       description = "Icon names this module installs. Read-only, for reference.";
     };
+
+    aliases = lib.mkOption {
+      type        = lib.types.attrsOf lib.types.str;
+      default     = {
+        # Brave Origin's launcher asks for "brave-origin", which icon themes
+        # don't have yet, so it fell back to Brave's own orange logo.
+        brave-origin = "brave-browser";
+      };
+      description = ''
+        Icon names the selected theme lacks, drawn with one it has: name ->
+        the theme's icon to use. Only applied where the theme has the target
+        and not the name already, so a theme that adds the icon itself wins.
+      '';
+      example = { "com.example.App" = "example"; };
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -185,6 +218,7 @@ in
     # The theme package has to be installed system-wide for the desktop to
     # find it; plasma-manager only writes the *name*.
     environment.systemPackages = [ pkgs.nixos-icons iconPkg ]
-      ++ lib.optional (selectedTheme != null) selectedTheme.package;
+      ++ lib.optional (selectedTheme != null) selectedTheme.package
+      ++ lib.optional (selectedTheme != null && cfg.aliases != { }) aliasPkg;
   };
 }
