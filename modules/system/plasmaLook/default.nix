@@ -19,6 +19,19 @@ in
 {
   options.aviuos.plasmaLook = {
     enable = lib.mkEnableOption "aviuos look for Plasma: dark theme, wallpaper, icons and logo";
+
+    restorePanel = lib.mkOption {
+      type        = lib.types.bool;
+      default     = true;
+      description = ''
+        Put the aviuos panel back at every login: the launcher logo and the
+        pinned apps (aviuos.launchers). Picking a Global Theme in System
+        Settings can swap in that theme's own panel, with its pinned apps
+        and launcher logo; this undoes it at the next login. The catch: a
+        change made to the panel by hand also lasts only until the next
+        login, so pin apps with aviuos.launchers, or turn this off.
+      '';
+    };
   };
 
   config = lib.mkIf cfg.enable {
@@ -29,6 +42,10 @@ in
 
     home-manager.sharedModules = [
       ({ aviuos, ... }: lib.mkIf aviuos.windowManager.plasma {
+        # plasma-manager writes the panel only when its config changes;
+        # runAlways writes it at every login (see restorePanel).
+        programs.plasma.startup.desktopScript."panels".runAlways = cfg.restorePanel;
+
         # Stylix's KDE target writes the colour scheme and the wallpaper. Its
         # Qt target would set a QT_STYLE_OVERRIDE that fights Plasma's own.
         stylix.targets = {
