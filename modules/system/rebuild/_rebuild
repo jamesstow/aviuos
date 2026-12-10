@@ -4,9 +4,10 @@
 #
 # rebuild passes everything after its own subcommands through to
 # nixos-rebuild, so that part is left to nixos-rebuild's own completion:
-#   rebuild <TAB>              update, iso, help, the nixos-rebuild actions
-#                              (switch, boot, test, ...) and its options
+#   rebuild <TAB>              update, dirty, iso, help, the nixos-rebuild
+#                              actions (switch, boot, test, ...) and options
 #   rebuild update <TAB>       the nixos-rebuild actions and options
+#   rebuild dirty <TAB>        the same
 #   update <TAB>               the same, since it's short for rebuild update
 #   rebuild iso <TAB>          the usual nix build options
 
@@ -18,6 +19,7 @@ fi
 
 local -a subcommands=(
   'update:refresh the base to its latest commit, commit flake.lock, then rebuild'
+  'dirty:rebuild with uncommitted changes (generation labelled -dirty)'
   'iso:build the installer ISO'
   'help:show usage'
 )
@@ -42,8 +44,8 @@ if (( CURRENT > 2 )); then
         '--rebuild[build again and compare with the existing result]'
       return
       ;;
-    update)
-      # Drop "update" and carry on as nixos-rebuild.
+    update|dirty)
+      # Drop the subcommand and carry on as nixos-rebuild.
       shift words
       (( CURRENT-- ))
       ;;

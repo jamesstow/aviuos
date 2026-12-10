@@ -9,6 +9,8 @@
 #   rebuild update [action] refresh the base to its latest commit (like
 #                           apt update && apt upgrade), commit the new
 #                           flake.lock, then rebuild
+#   rebuild dirty [action]  the same as rebuild, but allows uncommitted changes
+#                           (the generation is labelled -dirty)
 #   update [action]         short for rebuild update
 #   rebuild iso [args]      build the installer ISO; extra arguments go to
 #                           nix build
@@ -17,7 +19,7 @@
 # from the ISO), at nixosConfigurations.<hostname>. A checkout that isn't
 # yours (root's /etc/nix-config) is handled as root, via sudo.
 #
-# It only rebuilds from a committed tree (REBUILD_ALLOW_DIRTY=1 to override)
+# It only rebuilds from a committed tree (`rebuild dirty`, or REBUILD_ALLOW_DIRTY=1, to override)
 # and names the generation after what it is and where it came from:
 #   <nixos version>-<build time>-<commit subject>-<short sha>
 # which shows in the boot menu and in `nixos-rebuild list-generations`.
@@ -43,6 +45,7 @@ let
       usage() {
         cat <<'EOF'
       usage: rebuild [ACTION] [nixos-rebuild args...]   rebuild from this machine's config
+             rebuild dirty [ACTION] [args...]           rebuild with uncommitted changes
              rebuild update [ACTION] [args...]          refresh the base, then rebuild
              rebuild iso [nix build args...]            build the installer ISO
       ACTION is a nixos-rebuild action: switch (the default), boot, test, build, ...
@@ -73,7 +76,7 @@ let
         [ -z "$dirty" ] && return 0
         if [ -z "''${REBUILD_ALLOW_DIRTY:-}" ]; then
           echo "rebuild: uncommitted changes in $flake — commit them first," >&2
-          echo "         or run with REBUILD_ALLOW_DIRTY=1 to build anyway:" >&2
+          echo "         or use 'rebuild dirty' to build anyway:" >&2
           while IFS= read -r line; do echo "         $line" >&2; done <<< "$dirty"
           exit 1
         fi
@@ -151,6 +154,7 @@ let
 
       case "''${1:-}" in
         update)        shift; update "$@" ;;
+        dirty)         shift; REBUILD_ALLOW_DIRTY=1; apply "$@" ;;
         iso)           shift; iso "$@" ;;
         -h|--help|help) usage ;;
         *)             apply "$@" ;;
