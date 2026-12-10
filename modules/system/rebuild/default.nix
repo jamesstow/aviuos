@@ -147,10 +147,13 @@ let
         local as_root=()
         if [ "$(id -u)" -ne 0 ]; then as_root=(/run/wrappers/bin/sudo); fi
         local profile=/nix/var/nix/profiles/system
+        # Counted from the generation links: listing them through nix-env
+        # takes the profile's lock, which only root may.
+        generations() { local n=0 link; for link in "$profile"-*-link; do [ -e "$link" ] && n=$((n + 1)); done; echo "$n"; }
         local before after
-        before=$(nix-env --profile "$profile" --list-generations | wc -l)
+        before=$(generations)
         "''${as_root[@]}" nix-env --profile "$profile" --delete-generations "+$keep" >/dev/null
-        after=$(nix-env --profile "$profile" --list-generations | wc -l)
+        after=$(generations)
         if [ "$after" -lt "$before" ]; then
           echo "rebuild: removed $((before - after)) old generation(s), keeping the newest $keep"
           # The boot menu still lists the removed ones until it's rewritten.
