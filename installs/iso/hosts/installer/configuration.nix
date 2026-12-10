@@ -335,6 +335,13 @@ in
           grep -q aviuos-logo.png $branding/branding.desc \
             || { echo "branding.desc patch failed" >&2; exit 1; }
 
+          # At least 4 GB of RAM: below that the install runs out of memory
+          # part-way, even with zram (see zramSwap). Calamares' own check is
+          # 2 GB, and says so up front instead of failing half-installed.
+          sed -i 's|^\( *requiredRam: *\).*|\14.0|' $out/etc/calamares/modules/welcome.conf
+          grep -q 'requiredRam: *4.0' $out/etc/calamares/modules/welcome.conf \
+            || { echo "welcome.conf requiredRam patch failed" >&2; exit 1; }
+
           # Internet is a warning, not a requirement: the ISO installs
           # offline (the base and the standard system are on the disc).
           sed -i '/^    required:/,$ {/^        - internet$/d}' \
@@ -396,6 +403,15 @@ in
   };
 
   environment.systemPackages = [ aviuosInstall pkgs.git ];
+
+  # The live system keeps everything it writes in RAM, and the install has
+  # to evaluate the whole new system: on a 3 GB machine nixos-install was
+  # killed for running out of memory. Compressed swap in RAM roughly doubles
+  # what fits, and costs nothing where there's plenty.
+  zramSwap = {
+    enable        = true;
+    memoryPercent = 100;
+  };
 
   isoImage.storeContents = [
     installTemplate.config.system.build.toplevel
