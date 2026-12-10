@@ -13,13 +13,14 @@ let
   cfg = config.aviuos.features.browsers;
 
   apps = {
-    brave   = { desktopFile = "brave-origin.desktop";  title = "Brave Origin";  description = "Brave without the extras (rewards, wallet, AI), blocks ads and trackers"; packages = [ pkgs.brave-origin ]; };
-    firefox = { desktopFile = "firefox.desktop";       title = "Firefox";       description = "Mozilla's browser"; default = false; config.programs.firefox.enable = true; };
-    chrome  = { desktopFile = "google-chrome.desktop"; title = "Google Chrome"; description = "Google's browser";  default = false; packages = [ pkgs.google-chrome ]; };
+    braveOrigin = { desktopFile = "brave-origin.desktop";  title = "Brave Origin";  description = "Brave without the extras (rewards, wallet, AI), blocks ads and trackers"; packages = [ pkgs.brave-origin ]; };
+    firefox     = { desktopFile = "firefox.desktop";       title = "Firefox";       description = "Mozilla's browser"; default = false; config.programs.firefox.enable = true; };
+    brave       = { desktopFile = "brave-browser.desktop"; title = "Brave";         description = "Brave with Rewards, Wallet and Leo"; default = false; packages = [ pkgs.brave ]; };
+    chrome      = { desktopFile = "google-chrome.desktop"; title = "Google Chrome"; description = "Google's browser";  default = false; packages = [ pkgs.google-chrome ]; };
   };
 
   # Which installed browser wins when none is chosen.
-  preference = [ "brave" "firefox" "chrome" ];
+  preference = [ "braveOrigin" "firefox" "brave" "chrome" ];
   installed  = lib.filter (name: cfg.${name}.enable) preference;
 
   selected = if cfg.selected == null then null else {
@@ -42,7 +43,7 @@ in
     (aviuosLib.mkFeature { inherit config lib; } {
       name        = "browsers";
       title       = "Web browsers";
-      description = "Brave Origin as standard; Firefox and Chrome as well if wanted.";
+      description = "Brave Origin as standard; Firefox, Brave and Chrome as well if wanted.";
       order       = 10;
       inherit apps;
     })
