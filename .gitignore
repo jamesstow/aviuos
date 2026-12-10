@@ -17,3 +17,6 @@ installs/work/dist/
 devenv.local.nix
 devenv.local.yaml
 .direnv
+
+# Python bytecode caches (e.g. from checking calamares/main.py)
+__pycache__/
