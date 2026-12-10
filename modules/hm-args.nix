@@ -25,7 +25,7 @@
     };
 
     icons = {
-      inherit (config.aviuos.icons) enable kickoff names theme themeName;
+      inherit (config.aviuos.icons) enable kickoff launcherIcon names theme themeName;
     };
 
     # The desktop's app store ({ name, package, desktopFile }) or null, so

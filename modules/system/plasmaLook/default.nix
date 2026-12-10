@@ -47,7 +47,7 @@ in
             # One copy of the panel per monitor, so every screen has a clock.
             screen   = "all";
             widgets = [
-              { kickoff.icon = aviuos.icons.kickoff; }
+              { kickoff.icon = aviuos.icons.launcherIcon; }
               {
                 iconTasks = {
                   launchers = map (d: "applications:${d}") aviuos.launchers;

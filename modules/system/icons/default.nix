@@ -92,23 +92,66 @@ let
           "$raster/${name}.${icon.ext}"
       '') icons));
 
-  # cfg.aliases for the selected theme: next to every file of the target
-  # icon (each size and variant), a link under the alias name, in the same
-  # directory of the same theme. The system profile merges it into the
-  # theme's own directories.
-  aliasPkg = let theme = "${selectedTheme.package}/share/icons/${selectedTheme.name}"; in
-    pkgs.runCommand "aviuos-icon-aliases" { } (''
-      mkdir -p $out
-    '' + lib.concatStrings (lib.mapAttrsToList (alias: target: ''
-      if [ -z "$(find -L ${theme} -name ${lib.escapeShellArg alias}'.*' -print -quit)" ]; then
-        find -L ${theme} -name ${lib.escapeShellArg target}'.*' | while read -r f; do
-          rel=''${f#${theme}/}
-          dir=$out/share/icons/${selectedTheme.name}/$(dirname "$rel")
-          mkdir -p "$dir"
-          ln -s "$f" "$dir/"${lib.escapeShellArg alias}".''${f##*.}"
-        done
-      fi
-    '') cfg.aliases));
+  # The "aviuos" icon theme: the selected theme (`theme`, Kora by default)
+  # with the aviuos launcher logo, and icons it lacks filled in (`aliases`).
+  # It inherits everything else from that theme, so it's a thin layer, and
+  # it shows in System Settings > Colours & Themes > Icons, so after trying
+  # another theme, picking "aviuos" brings the whole setup back.
+  #
+  # The launcher logo is the standard start-here icon, which every icon
+  # theme draws its own way: switching theme changes the logo along with
+  # the other icons, and nothing else on the panel.
+  launcherNames = [ "start-here-kde" "start-here-kde-plasma" "start-here" ];
+
+  ownTheme = cfg.ownTheme && selectedTheme != null;
+
+  themePkg = let
+    base = "${selectedTheme.package}/share/icons/${selectedTheme.name}";
+    # Where the chosen kickoff logo lives: this module's icons or nixos-icons.
+    logoDirs = "${iconPkg}/share/icons/hicolor ${pkgs.nixos-icons}/share/icons/hicolor";
+  in pkgs.runCommand "aviuos-icon-theme" { } (''
+    dir=$out/share/icons/aviuos
+    mkdir -p "$dir/places/scalable" "$dir/apps/scalable"
+
+    # The launcher logo: the SVG if there is one, else the largest raster.
+    logo=$(find -L ${logoDirs} -name ${lib.escapeShellArg cfg.kickoff}'.svg' -print -quit)
+    [ -n "$logo" ] || logo=$(find -L ${logoDirs} -name ${lib.escapeShellArg cfg.kickoff}'.*' \
+      | sort -V | tail -n1)
+    [ -n "$logo" ] || { echo "no icon named ${cfg.kickoff}" >&2; exit 1; }
+    for name in ${lib.escapeShellArgs launcherNames}; do
+      ln -s "$logo" "$dir/places/scalable/$name.''${logo##*.}"
+    done
+  '' + lib.concatStrings (lib.mapAttrsToList (alias: target: ''
+    # ${alias}: the base theme's own if it has one, else its ${target}.
+    if [ -z "$(find -L ${base} -name ${lib.escapeShellArg alias}'.*' -print -quit)" ]; then
+      icon=$(find -L ${base} -name ${lib.escapeShellArg target}'.svg' -path '*scalable*' -print -quit)
+      [ -n "$icon" ] || icon=$(find -L ${base} -name ${lib.escapeShellArg target}'.*' -print -quit)
+      [ -z "$icon" ] || ln -s "$icon" "$dir/apps/scalable/"${lib.escapeShellArg alias}".''${icon##*.}"
+    fi
+  '') cfg.aliases) + ''
+    cat > "$dir/index.theme" <<EOF
+    [Icon Theme]
+    Name=aviuos
+    Comment=${selectedTheme.name} with the aviuos launcher logo
+    Inherits=${selectedTheme.name},breeze,hicolor
+    Example=start-here-kde
+    Directories=places/scalable,apps/scalable
+
+    [places/scalable]
+    Context=Places
+    Size=64
+    MinSize=8
+    MaxSize=512
+    Type=Scalable
+
+    [apps/scalable]
+    Context=Applications
+    Size=64
+    MinSize=8
+    MaxSize=512
+    Type=Scalable
+    EOF
+  '');
 in
 {
   options.aviuos.icons = {
@@ -124,7 +167,9 @@ in
       default     = "kora";
       description = ''
         Icon theme for the desktop. Installs the package and hands the theme
-        name to home-manager, where plasma-manager applies it.
+        name to home-manager, where plasma-manager applies it. With
+        `ownTheme` (the default) this is the base of the "aviuos" theme,
+        which is what gets applied.
 
         null leaves the icon theme unmanaged, so whatever Plasma defaults to
         (or whatever you picked in System Settings) is left alone.
@@ -132,14 +177,39 @@ in
       example = "papirus-dark";
     };
 
+    ownTheme = lib.mkOption {
+      type        = lib.types.bool;
+      default     = true;
+      description = ''
+        Install the "aviuos" icon theme and use it: `theme` plus the aviuos
+        launcher logo (`kickoff`) and the icons in `aliases`, selectable in
+        System Settings to get back to the aviuos look. Off applies `theme`
+        directly, with the launcher logo fixed to `kickoff` whatever the
+        icon theme.
+      '';
+    };
+
     themeName = lib.mkOption {
       type        = lib.types.nullOr lib.types.str;
-      default     = if selectedTheme == null then null else selectedTheme.name;
-      defaultText = lib.literalExpression "the selected theme's real name, e.g. \"Papirus-Dark\"";
+      default     = if ownTheme then "aviuos"
+                    else if selectedTheme == null then null else selectedTheme.name;
+      defaultText = lib.literalMD "\"aviuos\" with `ownTheme`, else the selected theme's real name, e.g. \"Papirus-Dark\"";
       readOnly    = true;
       description = ''
-        The icon theme's actual name as the desktop knows it, resolved from
-        `theme`. Read-only; this is what gets applied.
+        The icon theme's actual name as the desktop knows it. Read-only;
+        this is what gets applied.
+      '';
+    };
+
+    launcherIcon = lib.mkOption {
+      type        = lib.types.str;
+      default     = if ownTheme then lib.head launcherNames else cfg.kickoff;
+      defaultText = lib.literalMD "start-here-kde with `ownTheme`, else `kickoff`";
+      readOnly    = true;
+      description = ''
+        The icon name the launcher button uses. With `ownTheme` it's the
+        standard start-here icon, which the aviuos theme draws as `kickoff`
+        and other icon themes draw their own way. Read-only.
       '';
     };
 
@@ -190,9 +260,9 @@ in
         brave-origin = "brave-browser";
       };
       description = ''
-        Icon names the selected theme lacks, drawn with one it has: name ->
-        the theme's icon to use. Only applied where the theme has the target
-        and not the name already, so a theme that adds the icon itself wins.
+        Icons the aviuos theme (`ownTheme`) adds where `theme` lacks them:
+        name -> the icon of `theme` to draw it with. Skipped where `theme`
+        has the name already, so a theme that adds the icon itself wins.
       '';
       example = { "com.example.App" = "example"; };
     };
@@ -219,6 +289,6 @@ in
     # find it; plasma-manager only writes the *name*.
     environment.systemPackages = [ pkgs.nixos-icons iconPkg ]
       ++ lib.optional (selectedTheme != null) selectedTheme.package
-      ++ lib.optional (selectedTheme != null && cfg.aliases != { }) aliasPkg;
+      ++ lib.optional ownTheme themePkg;
   };
 }
