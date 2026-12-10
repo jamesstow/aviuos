@@ -13,6 +13,32 @@
 
 let
   cfg = config.aviuos.virtualisation;
+
+  # Every NixOS entry in libosinfo's database (one per release), with its
+  # sizes replaced; added where an entry has none of its own.
+  sizes = ''
+    <resources arch="all">
+          <minimum>
+            <n-cpus>2</n-cpus>
+            <ram>4294967296</ram>
+            <storage>42949672960</storage>
+          </minimum>
+          <recommended>
+            <n-cpus>4</n-cpus>
+            <ram>8589934592</ram>
+            <storage>68719476736</storage>
+          </recommended>
+        </resources>'';
+  nixosVmSizes = pkgs.runCommand "osinfo-nixos-vm-sizes"
+    { nativeBuildInputs = [ pkgs.perl ]; inherit sizes; } ''
+      mkdir -p $out/os/nixos.org
+      for f in ${pkgs.osinfo-db}/share/osinfo/os/nixos.org/*.xml; do
+        perl -0pe '
+          s{<resources arch="all">.*?</resources>}{$ENV{sizes}}s
+            or s{(\n  </os>)}{\n    $ENV{sizes}$1};
+        ' "$f" > $out/os/nixos.org/$(basename "$f")
+      done
+    '';
 in
 {
   options.aviuos.virtualisation = {
@@ -49,12 +75,13 @@ in
       };
     }];
 
-    # aviuos in libosinfo's OS database, so a VM made from the aviuos ISO is
-    # recognised and offered 4 CPUs, 8 GB of RAM and a 64 GB disk (see
-    # aviuos.osinfo.xml). This libosinfo looks for local entries in its own
-    # store path, so it's pointed at /etc/osinfo. The file's path within
-    # that is libosinfo's, derived from the entry's id.
-    environment.etc."osinfo/os/github.com/jamesstow-aviuos.xml".source = ./aviuos.osinfo.xml;
+    # Bigger sizes for NixOS VMs, the aviuos ISO included: virt-manager offers
+    # what libosinfo's NixOS entries recommend, 3 GB of RAM and 1 CPU, which
+    # the aviuos install runs out of. Local copies of those entries (same
+    # ids, so they replace the originals) recommend 4 CPUs, 8 GB of RAM and
+    # a 64 GB disk instead. This libosinfo looks for local entries in its
+    # own store path, so it's pointed at /etc/osinfo.
+    environment.etc."osinfo".source = nixosVmSizes;
     environment.sessionVariables.OSINFO_LOCAL_DIR = "/etc/osinfo";
 
     # libvirt defines a "default" NAT network but leaves it stopped. Mark it
