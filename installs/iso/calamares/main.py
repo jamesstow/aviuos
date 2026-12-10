@@ -19,10 +19,12 @@
 
 import importlib.util
 import json
+import math
 import os
 import re
 import subprocess
 import tempfile
+import time
 
 import libcalamares
 
@@ -38,6 +40,23 @@ _spec.loader.exec_module(stock)
 
 INSTALL_PROGRESS_START = 0.1
 INSTALL_PROGRESS_END = 1.0
+
+# The install's share of the bar, between START and END, comes from two
+# signals so it keeps moving and never sits near the end: Nix's own progress
+# (counted in store paths, which races ahead because most paths are copied
+# from the disc in moments, then waits on a few slow builds) for up to
+# NIX_SHARE of it, and time for up to TIME_SHARE, rising quickly at first and
+# more slowly as a typical install (TYPICAL_SECONDS) goes by. Together they
+# stop short of the end until the install really finishes.
+NIX_SHARE = 0.6
+TIME_SHARE = 0.35
+TYPICAL_SECONDS = 600
+
+
+def blended_progress(nix_fraction, elapsed):
+    """Fraction of the install done, for the bar: never 1 before the end."""
+    by_time = 1 - math.exp(-elapsed / TYPICAL_SECONDS)
+    return NIX_SHARE * nix_fraction + TIME_SHARE * by_time
 
 # Console keymaps for layouts whose name differs from the X11 one.
 CONSOLE_KEYMAPS = {"gb": "uk"}
@@ -250,7 +269,7 @@ def run():
     with open(settings_file, "w") as f:
         json.dump(settings, f, indent=2)
 
-    status = "Installing NixOS"
+    status = "Installing (usually 5 to 15 minutes)"
     libcalamares.job.setprogress(INSTALL_PROGRESS_START)
 
     cmd = ["pkexec"] + stock.generateProxyStrings() + [
@@ -258,6 +277,8 @@ def run():
     ]
     progress = stock.NixProgress()
     output = ""
+    started = time.monotonic()
+    shown = 0.0
     try:
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         for raw in proc.stdout:
@@ -270,9 +291,10 @@ def run():
                 output += log_line + "\n"
                 libcalamares.utils.debug("nixos-install: {}".format(log_line))
             progress.log_messages.clear()
+            # Never backwards.
+            shown = max(shown, blended_progress(progress.fraction, time.monotonic() - started))
             libcalamares.job.setprogress(
-                INSTALL_PROGRESS_START
-                + progress.fraction * (INSTALL_PROGRESS_END - INSTALL_PROGRESS_START)
+                INSTALL_PROGRESS_START + shown * (INSTALL_PROGRESS_END - INSTALL_PROGRESS_START)
             )
         if proc.wait() != 0:
             return ("Installation failed", output[-8000:])
