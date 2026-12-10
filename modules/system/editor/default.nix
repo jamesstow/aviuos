@@ -3,7 +3,10 @@
 # A batteries-included Neovim for everyone: LazyVim, with language servers,
 # formatters and linters for Go, Lua, .NET, Rust, Python, JS/TS, C/C++,
 # Bash, YAML, JSON, TOML, Nix, Markdown, Docker and Terraform already
-# installed, and direnv/devenv-aware.
+# installed, and direnv/devenv-aware. The C/C++ and .NET servers are big
+# (about 3 GB between them), so they come with those toolchains in the
+# Development feature instead; without them, those languages just have no
+# language server.
 #
 # How it stays a default rather than a rule: the LazyVim config is put in
 # /etc/xdg/nvim, which Neovim only reads when a user has no
@@ -42,8 +45,6 @@ in
       lua-language-server stylua
       # Go
       gopls gotools gofumpt golangci-lint delve gomodifytags impl
-      # .NET (C# and F#)
-      omnisharp-roslyn csharpier netcoredbg fsautocomplete fantomas
       # Rust
       rust-analyzer bacon
       # Python
@@ -51,8 +52,6 @@ in
       # JavaScript and TypeScript (vscode-langservers-extracted is also
       # JSON, HTML, CSS and ESLint)
       vtsls vscode-langservers-extracted prettierd prettier
-      # C and C++
-      clang-tools
       # Bash
       bash-language-server shellcheck shfmt
       # YAML, TOML

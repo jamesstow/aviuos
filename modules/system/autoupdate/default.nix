@@ -16,6 +16,8 @@
 #                     on, and the checkout's history records every base it
 #                     ran. A checkout with uncommitted changes is left alone
 #                     that night rather than half-finished work deployed.
+#                     If the checkout tracks a remote branch, the new lock
+#                     is pushed there too (as its owner, never prompting).
 #
 #   a dedicated flake (`flake`)
 #                     A flake somewhere else that has this machine in it, e.g.
@@ -41,6 +43,26 @@ let
       # `rebuild update` also refuses a checkout with uncommitted changes.
       REBUILD_COMMIT_MESSAGE="autoupdate: refresh the base" \
         /run/current-system/sw/bin/rebuild update switch
+
+      # Share the new flake.lock, once it has built and switched: push it
+      # when the checkout is a git repository whose branch has an upstream.
+      # As the checkout's owner, with their keys, never prompting; a push
+      # that fails (no access, a key with a passphrase) leaves the commit
+      # for them to push.
+      flake=${lib.escapeShellArg config.aviuos.rebuild.flake}
+      owner=$(stat -c %U "$flake")
+      as_owner() {
+        if [ "$owner" = root ]; then "$@"; else
+          runuser -u "$owner" -- env HOME="$(getent passwd "$owner" | cut -d: -f6)" "$@"
+        fi
+      }
+      if as_owner git -C "$flake" rev-parse --abbrev-ref '@{upstream}' >/dev/null 2>&1; then
+        if GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="ssh -o BatchMode=yes" as_owner git -C "$flake" push -q; then
+          echo "aviuos-update: pushed the new flake.lock"
+        else
+          echo "aviuos-update: couldn't push $flake; the commit is kept locally"
+        fi
+      fi
     ''}
 
     ${lib.optionalString cfg.reboot ''

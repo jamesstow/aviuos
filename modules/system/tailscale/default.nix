@@ -1,4 +1,4 @@
-{ config, pkgs, lib, tsui, ... }:
+{ config, pkgs, lib, ... }:
 
 # Tailscale, with tsui (a terminal UI for it), usable without sudo.
 #
@@ -9,17 +9,7 @@
 let
   cfg = config.aviuos.tailscale;
 
-  tsuiPkg = tsui.packages.${pkgs.stdenv.hostPlatform.system}.tsui;
-  # tsui needs libX11 for the clipboard.
-  tsuiWrapped = pkgs.symlinkJoin {
-    name  = "tsui";
-    paths = [ tsuiPkg ];
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    postBuild = ''
-      wrapProgram $out/bin/tsui \
-        --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ pkgs.libx11 ]}
-    '';
-  };
+  tsui = pkgs.callPackage ./tsui.nix { };
 
   # The host's users, in the order of aviuos.allowedUsers when it's set
   # (sorted by name either way), falling back to its normal users.
@@ -47,6 +37,6 @@ in
       extraSetFlags      = lib.optional (cfg.operator != null) "--operator=${cfg.operator}";
     };
 
-    environment.systemPackages = [ tsuiWrapped ];
+    environment.systemPackages = [ tsui ];
   };
 }

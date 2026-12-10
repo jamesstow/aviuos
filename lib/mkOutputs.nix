@@ -1,4 +1,4 @@
-{ self, nixpkgs, home-manager, stylix, sops-nix, plasma-manager, disko, tsui, globalprotect-openconnect, nixos-wsl, nixos-hardware, nix-snapd, ... }@inputs:
+{ self, nixpkgs, home-manager, stylix, sops-nix, plasma-manager, disko, globalprotect-openconnect, nixos-wsl, nixos-hardware, nix-snapd, ... }@inputs:
 { hostsDir      ? null
 , wslHostsDir   ? null
 , usersDir      ? null
@@ -29,7 +29,7 @@ let
   userSysModules = lib.filter builtins.pathExists
     (map (u: usersDir + "/${u}/system.nix") knownUsers);
 
-  specialArgs = { inherit tsui aviuosLib globalprotect-openconnect plasma-manager nixos-wsl nixos-hardware; };
+  specialArgs = { inherit aviuosLib globalprotect-openconnect plasma-manager nixos-wsl nixos-hardware; };
 
   hmModule = { config, lib, ... }: {
     options.aviuos.allowedUsers = lib.mkOption {

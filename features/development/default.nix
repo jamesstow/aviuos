@@ -36,8 +36,8 @@ aviuosLib.mkFeature { inherit config lib; } {
     };
     dotnet = {
       title       = ".NET SDK";
-      description = "dotnet 10, for C# and F#";
-      packages    = [ pkgs.dotnet-sdk_10 ];
+      description = "dotnet 10, with the C# and F# language servers and formatters for Neovim";
+      packages    = with pkgs; [ dotnet-sdk_10 omnisharp-roslyn csharpier netcoredbg fsautocomplete fantomas ];
     };
     python = {
       title       = "Python";
@@ -51,8 +51,8 @@ aviuosLib.mkFeature { inherit config lib; } {
     };
     cpp = {
       title       = "C and C++ tools";
-      description = "CMake, Ninja and gdb (gcc and clangd come with the editor)";
-      packages    = with pkgs; [ cmake ninja gdb ];
+      description = "CMake, Ninja, gdb, and clangd (the language server) and clang-format";
+      packages    = with pkgs; [ cmake ninja gdb clang-tools ];
     };
 
     kubernetes = {

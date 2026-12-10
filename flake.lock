@@ -468,8 +468,7 @@
         "nixpkgs": "nixpkgs",
         "plasma-manager": "plasma-manager",
         "sops-nix": "sops-nix",
-        "stylix": "stylix",
-        "tsui": "tsui"
+        "stylix": "stylix"
       }
     },
     "rust-analyzer-src": {
@@ -656,27 +655,6 @@
       "original": {
         "owner": "tinted-theming",
         "repo": "base16-zed",
-        "type": "github"
-      }
-    },
-    "tsui": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1725406595,
-        "narHash": "sha256-DVkiZc+7XNgj47T1uZg6bnfoMw+0dP4+72AxfCYKcL4=",
-        "owner": "neuralink",
-        "repo": "tsui",
-        "rev": "08706dd06c4c21a12740691a13268b13bb9221a6",
-        "type": "github"
-      },
-      "original": {
-        "owner": "neuralink",
-        "ref": "v0.2.0",
-        "repo": "tsui",
         "type": "github"
       }
     }
