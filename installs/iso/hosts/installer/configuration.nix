@@ -351,11 +351,15 @@ let
   # The theme's background colour with the logo centred near the top, for
   # the boot menus. size is the canvas, logo the logo's height, top the gap
   # above it (kept clear of the menu, which starts 20% down in GRUB).
+  #
+  # 8-bit RGB PNG: GRUB and syslinux can't read 16-bit PNGs (ImageMagick's
+  # default here, from the 16-bit logo), and draw them as coloured noise.
   bootBackground = name: size: logo: top:
     pkgs.runCommand name { nativeBuildInputs = [ pkgs.imagemagick ]; } ''
       magick -size ${size} xc:${colors.base00} \
         \( ${assets.logo-small.path} -resize x${toString logo} \) \
-        -gravity north -geometry +0+${toString top} -composite $out
+        -gravity north -geometry +0+${toString top} -composite \
+        -depth 8 -type TrueColor PNG24:$out
     '';
 
   # Stylix's GRUB theme (colours and font), with the logo as its background.
@@ -387,6 +391,11 @@ in
     # Calamares pages are QML, which may only read local files (the SSH
     # public key) with QML_XHR_ALLOW_FILE_READ set. Calamares starts through
     # pkexec, which drops the environment, so it's set by a wrapper.
+    #
+    # pkexec only lets a program keep the display (allow_gui) when it's the
+    # exact path its polkit action names, so the wrapper gets its own copy
+    # of the action pointing at itself; with the original's path, Calamares
+    # started with no display and crashed.
     (final: prev: {
       calamares-nixos = final.symlinkJoin {
         name  = "calamares-nixos-aviuos";
@@ -394,6 +403,14 @@ in
         nativeBuildInputs = [ final.makeWrapper ];
         postBuild = ''
           wrapProgram $out/bin/calamares --set QML_XHR_ALLOW_FILE_READ 1
+
+          policy=share/polkit-1/actions/io.calamares.calamares.policy
+          original=$(readlink -f $out/$policy)
+          rm $out/$policy
+          sed 's|\(<annotate key="org.freedesktop.policykit.exec.path">\)[^<]*|\1'"$out"'/bin/calamares|' \
+            "$original" > $out/$policy
+          grep -q "exec.path\">$out/bin/calamares<" $out/$policy \
+            || { echo "calamares polkit policy patch failed" >&2; exit 1; }
         '';
       };
     })
