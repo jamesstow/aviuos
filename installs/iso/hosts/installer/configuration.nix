@@ -27,6 +27,20 @@ let
   installer = config.aviuos.installer;
   template  = installer.template;
 
+  # aviuos.installer.fixedUser: that account on the Users page, fixed, so
+  # only its password is asked (usersq.qml also hides the GitHub account).
+  fixedUserPresets = lib.optionalString (installer.fixedUser != null) ''
+    cat >> $out/etc/calamares/modules/usersq.conf <<EOF
+    presets:
+        fullName:
+            value: ${builtins.toJSON installer.fixedUser.fullName}
+            editable: false
+        loginName:
+            value: ${builtins.toJSON installer.fixedUser.login}
+            editable: false
+    EOF
+  '';
+
   # The SSH key for cloning a private configuration repository: made at
   # boot (aviuos-installer-key below), its public half shown on the
   # "Accounts and configuration" page, and handed to the new user.
@@ -516,6 +530,7 @@ in
           # plus where to find the page.
           { cat $out/etc/calamares/modules/users.conf; echo; echo "qmlSearch: branding"; } \
             > $out/etc/calamares/modules/usersq.conf
+          ${fixedUserPresets}
           cp ${calamares}/usersq.qml $out/share/calamares/branding/nixos/usersq.qml
 
           # Internet is a warning, not a requirement: the ISO installs

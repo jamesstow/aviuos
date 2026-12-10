@@ -51,6 +51,22 @@ in
       '';
     };
 
+    fixedUser = lib.mkOption {
+      type = lib.types.nullOr (lib.types.submodule {
+        options = {
+          login    = lib.mkOption { type = lib.types.str; description = "Its login name."; };
+          fullName = lib.mkOption { type = lib.types.str; description = "Its full name."; };
+        };
+      });
+      default     = null;
+      description = ''
+        Create just this one account: the Users page shows its name and
+        login, fixed, and asks only for its password (and the computer's
+        name); no GitHub account is asked for. Null asks who the user is.
+      '';
+      example = { login = "admin"; fullName = "Administrator"; };
+    };
+
     template = lib.mkOption {
       type        = lib.types.path;
       default     = ../../template;

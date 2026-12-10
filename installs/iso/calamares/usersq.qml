@@ -91,10 +91,12 @@ Kirigami.ScrollablePage {
         id: _formLayout
         spacing: Kirigami.Units.smallSpacing
 
-        // aviuos: the GitHub account.
+        // aviuos: the GitHub account. Hidden when the login is fixed
+        // (aviuos.installer.fixedUser: a single admin account).
         Column {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
+            visible: config.isEditable("loginName")
 
             CheckBox {
                 id: _hasGithub
