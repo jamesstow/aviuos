@@ -48,7 +48,13 @@ in
             screen   = "all";
             widgets = [
               { kickoff.icon = aviuos.icons.kickoff; }
-              { iconTasks.launchers = map (d: "applications:${d}") aviuos.launchers; }
+              {
+                iconTasks = {
+                  launchers = map (d: "applications:${d}") aviuos.launchers;
+                  # One button per window, not one per app.
+                  behavior.grouping.method = "none";
+                };
+              }
               { name = "org.kde.plasma.marginsseparator"; }
               { name = "org.kde.plasma.systemtray"; }
               { name = "org.kde.plasma.digitalclock"; }

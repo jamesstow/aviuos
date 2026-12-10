@@ -1,14 +1,16 @@
 { config, lib, pkgs, aviuosLib, ... }:
 
-# Writing software: editors, an AI assistant, and language and cloud
-# toolchains as extras. Git and the shell tools are always there (see
-# modules/system/terminal); containers, Kubernetes and VMs are system
-# modules (podman, k3s, virtualisation).
+# Writing software: editors, an AI assistant, toolchains for Go, Rust,
+# .NET, Python, Node and C/C++, and the AWS, Azure, Google Cloud and Hetzner
+# CLIs with Terraform/OpenTofu. Neovim with language servers, tmux, git and
+# devenv are always there in the desktop profile (modules/system/editor,
+# tmux, devenv, terminal); containers, Kubernetes and VMs are system modules
+# (podman, k3s, virtualisation).
 
 aviuosLib.mkFeature { inherit config lib; } {
   name        = "development";
   title       = "Development";
-  description = "VS Code, JetBrains Toolbox, Claude Code and Remmina, plus toolchains as extras.";
+  description = "VS Code, JetBrains Toolbox, Claude Code, language toolchains and the AWS, Azure, Google Cloud and Hetzner CLIs.";
   order       = 40;
 
   apps = {
@@ -19,30 +21,68 @@ aviuosLib.mkFeature { inherit config lib; } {
     gateway  = { desktopFile = "gateway.desktop"; title = "JetBrains Gateway"; description = "JetBrains IDEs on a remote machine"; default = false; packages = [ pkgs.jetbrains-gateway ]; };
     goland   = { desktopFile = "goland.desktop"; title = "GoLand";   description = "JetBrains' Go IDE";       default = false; packages = [ pkgs.jetbrains.goland ]; };
     datagrip = { desktopFile = "datagrip.desktop"; title = "DataGrip"; description = "JetBrains' database IDE"; default = false; packages = [ pkgs.jetbrains.datagrip ]; };
+    # Language toolchains, for the languages Neovim is set up for
+    # (modules/system/editor, which has the language servers). A project's
+    # devenv.nix can pin its own versions; these are for everything else.
     go = {
       title       = "Go toolchain";
-      description = "go, gopls, goreleaser and make";
-      default     = false;
-      packages    = with pkgs; [ go gopls goreleaser gnumake ];
+      description = "go, goreleaser and make";
+      packages    = with pkgs; [ go goreleaser gnumake ];
     };
+    rust = {
+      title       = "Rust toolchain";
+      description = "cargo, rustc, clippy and rustfmt";
+      packages    = with pkgs; [ cargo rustc clippy rustfmt ];
+    };
+    dotnet = {
+      title       = ".NET SDK";
+      description = "dotnet 10, for C# and F#";
+      packages    = [ pkgs.dotnet-sdk_10 ];
+    };
+    python = {
+      title       = "Python";
+      description = "python3 and uv";
+      packages    = with pkgs; [ python3 uv ];
+    };
+    node = {
+      title       = "Node.js";
+      description = "node, npm and pnpm";
+      packages    = with pkgs; [ nodejs pnpm ];
+    };
+    cpp = {
+      title       = "C and C++ tools";
+      description = "CMake, Ninja and gdb (gcc and clangd come with the editor)";
+      packages    = with pkgs; [ cmake ninja gdb ];
+    };
+
     kubernetes = {
       title       = "Kubernetes tools";
       description = "kubectl, k9s and Helm";
       default     = false;
       packages    = with pkgs; [ kubectl k9s kubernetes-helm ];
     };
+
+    # Cloud providers' CLIs, and infrastructure as code.
+    aws     = { title = "AWS CLI";          description = "aws, and the Session Manager plugin"; packages = with pkgs; [ awscli2 ssm-session-manager-plugin ]; };
+    azure   = { title = "Azure CLI";        description = "az";                packages = [ pkgs.azure-cli ]; };
+    gcp     = { title = "Google Cloud CLI"; description = "gcloud, gsutil and bq"; packages = [ pkgs.google-cloud-sdk ]; };
+    hetzner = { title = "Hetzner Cloud CLI"; description = "hcloud";           packages = [ pkgs.hcloud ]; };
     cloud = {
-      title       = "Cloud and infrastructure tools";
-      description = "Terraform, Packer and the AWS CLI";
-      default     = false;
-      packages    = with pkgs; [ terraform packer awscli2 ];
+      title       = "Infrastructure as code";
+      description = "Terraform, OpenTofu and Packer";
+      packages    = with pkgs; [ terraform opentofu packer ];
     };
+    digitalocean = { title = "DigitalOcean CLI"; description = "doctl";        default = false; packages = [ pkgs.doctl ]; };
+    oracle       = { title = "Oracle Cloud CLI"; description = "oci";          default = false; packages = [ pkgs.oci-cli ]; };
+    fly          = { title = "Fly.io CLI";       description = "flyctl";       default = false; packages = [ pkgs.flyctl ]; };
+    cloudflare   = { title = "Cloudflare tools"; description = "cloudflared and wrangler"; default = false; packages = with pkgs; [ cloudflared wrangler ]; };
     tracing = {
       title       = "Kernel tracing";
       description = "bpftrace, bpftop and bpftool";
       default     = false;
       packages    = with pkgs; [ bpftrace bpftop bpftools ];
     };
+    gh         = { title = "GitHub CLI"; description = "gh: pull requests, issues and Actions from the terminal"; default = false; packages = [ pkgs.gh ]; };
     bruno      = { desktopFile = "bruno.desktop"; title = "Bruno";      description = "API client";                 default = false; packages = [ pkgs.bruno ]; };
     perforce   = { title = "Perforce";   description = "p4 and P4V";                 default = false; packages = with pkgs; [ p4 p4v ]; };
     powershell = { title = "PowerShell"; description = "Microsoft's shell";          default = false; packages = [ pkgs.powershell ]; };

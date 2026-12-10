@@ -1,6 +1,6 @@
 { config, lib, pkgs, aviuosLib, ... }:
 
-# Web browsers. Any number can be installed; Brave is the standard one, on in
+# Web browsers. Any number can be installed; Brave Origin is the standard one, on in
 # the desktop profile.
 #
 # One of the installed ones is *the* browser, exported read-only as
@@ -13,7 +13,7 @@ let
   cfg = config.aviuos.features.browsers;
 
   apps = {
-    brave   = { desktopFile = "brave-browser.desktop"; title = "Brave";         description = "Chromium-based, blocks ads and trackers"; packages = [ pkgs.brave ]; };
+    brave   = { desktopFile = "brave-origin.desktop";  title = "Brave Origin";  description = "Brave without the extras (rewards, wallet, AI), blocks ads and trackers"; packages = [ pkgs.brave-origin ]; };
     firefox = { desktopFile = "firefox.desktop";       title = "Firefox";       description = "Mozilla's browser"; default = false; config.programs.firefox.enable = true; };
     chrome  = { desktopFile = "google-chrome.desktop"; title = "Google Chrome"; description = "Google's browser";  default = false; packages = [ pkgs.google-chrome ]; };
   };
@@ -42,7 +42,7 @@ in
     (aviuosLib.mkFeature { inherit config lib; } {
       name        = "browsers";
       title       = "Web browsers";
-      description = "Brave as standard; Firefox and Chrome as well if wanted.";
+      description = "Brave Origin as standard; Firefox and Chrome as well if wanted.";
       order       = 10;
       inherit apps;
     })

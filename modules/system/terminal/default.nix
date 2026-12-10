@@ -8,22 +8,14 @@ in
     enable = lib.mkEnableOption "terminal tools and packages";
   };
 
+  # Neovim comes from modules/system/editor (and plain vim when that's off),
+  # tmux from modules/system/tmux, devenv and direnv from modules/system/devenv.
   config = lib.mkIf cfg.enable {
-    programs.direnv = {
-      enable = true;
-      settings = {
-        strict_env = true;
-        hide_env_diff = true;
-      };
-    };
-
-    environment.systemPackages = with pkgs; [
+    environment.systemPackages = lib.optional (!config.aviuos.editor.enable) pkgs.vim ++ (with pkgs; [
       atuin
       bat
       btop
       curl
-      devenv
-      direnv
       eza
       file
       ghostty
@@ -32,8 +24,6 @@ in
       jq
       kitty
       fastfetch
-      neovim
-      vim
       wget
       yazi
       yq-go
@@ -48,8 +38,7 @@ in
       bzip2
       git
       stow
-      tmux
       meslo-lgs-nf                 # the Nerd Font the powerlevel10k prompt draws with
-    ];
+    ]);
   };
 }

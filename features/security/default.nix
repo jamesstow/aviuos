@@ -1,22 +1,10 @@
-{ config, lib, pkgs, aviuosLib, tsui, ... }:
+{ config, lib, pkgs, aviuosLib, ... }:
 
 # Private networking, passwords, and keeping an eye on the machine. The
 # standard set is Tailscale and Bitwarden; the rest are extras, since an SSH
 # server or a virus scanner is a choice to make per machine.
 
 let
-  tsuiPkg = tsui.packages.${pkgs.stdenv.hostPlatform.system}.tsui;
-  # tsui (a TUI for Tailscale) needs libX11 for the clipboard.
-  tsuiWrapped = pkgs.symlinkJoin {
-    name  = "tsui";
-    paths = [ tsuiPkg ];
-    nativeBuildInputs = [ pkgs.makeWrapper ];
-    postBuild = ''
-      wrapProgram $out/bin/tsui \
-        --prefix LD_LIBRARY_PATH : ${lib.makeLibraryPath [ pkgs.libx11 ]}
-    '';
-  };
-
   # Generates an SBOM of a path (the running system by default) and checks
   # it for known vulnerabilities.
   nixSecurityScan = pkgs.writeShellScriptBin "nix-security-scan" ''
@@ -40,13 +28,9 @@ aviuosLib.mkFeature { inherit config lib; } {
     tailscale = {
       title       = "Tailscale";
       description = "private network between your devices (with the tsui terminal UI)";
-      config = {
-        services.tailscale = {
-          enable             = true;
-          useRoutingFeatures = "both";
-        };
-        environment.systemPackages = [ tsuiWrapped ];
-      };
+      # Lives in modules/system/tailscale (on in the desktop profile); kept
+      # here so the installer can offer it and existing hosts keep working.
+      config.aviuos.tailscale.enable = true;
     };
 
     bitwarden = { desktopFile = "bitwarden.desktop";

@@ -14,7 +14,8 @@ in
   options.aviuos.profiles = {
     desktop.enable = lib.mkEnableOption ''
       the everyday desktop: Plasma with the aviuos look, audio, Bluetooth,
-      printing, a browser, gaming and media apps, the app store, KVM virtual
+      printing, a browser, gaming and media apps, the app store, Neovim
+      (LazyVim) and tmux, devenv and direnv, Tailscale, KVM virtual
       machines, firmware updates and sensible Nix housekeeping. Leaves out
       the specialist features and modules (development, security, office,
       k3s, podman, ...) and the hardware-specific ones (openrgb, ups,
@@ -38,6 +39,13 @@ in
       nixSettings.enable = lib.mkDefault true;
       terminal.enable    = lib.mkDefault true;
       tools.enable       = lib.mkDefault true;
+
+      # Ready to write code from the first boot: Neovim (LazyVim) with
+      # language servers, tmux, devenv/direnv, and Tailscale with tsui.
+      editor.enable    = lib.mkDefault true;
+      tmux.enable      = lib.mkDefault true;
+      devenv.enable    = lib.mkDefault true;
+      tailscale.enable = lib.mkDefault true;
 
       # Flatpak/AppImage/Snap/Homebrew: how a non-Nix user installs apps.
       appstore.enable = lib.mkDefault true;

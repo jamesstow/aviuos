@@ -10,7 +10,7 @@ aviuosLib.mkFeature { inherit config lib; } {
   order       = 30;
 
   apps = {
-    spotify  = { desktopFile = "spotify.desktop"; title = "Spotify";  description = "music streaming";              packages = [ pkgs.spotify ]; };
+    spotify  = { pin = true; desktopFile = "spotify.desktop"; title = "Spotify";  description = "music streaming";              packages = [ pkgs.spotify ]; };
     vlc      = { desktopFile = "vlc.desktop"; title = "VLC";      description = "plays almost any video or audio file"; packages = [ pkgs.vlc ]; };
     audacity = { desktopFile = "org.audacityteam.Audacity.desktop"; title = "Audacity"; description = "audio recording and editing"; packages = [ pkgs.audacity ]; };
 
