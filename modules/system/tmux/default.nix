@@ -2,7 +2,8 @@
 
 # The aviuos tmux: prefix C-s, mouse, vim-style panes, a Catppuccin status
 # bar along the top (session, command, path, pomodoro | Tailscale, battery,
-# clock), and session save/restore.
+# clock), and session save/restore. The power section shows the UPS when
+# the machine has one (aviuos.ups), else the battery, else nothing.
 #
 # It's /etc/tmux.conf, which tmux reads before a user's own
 # ~/.config/tmux/tmux.conf or ~/.tmux.conf. So a user's tweaks layer on top
@@ -14,6 +15,54 @@
 let
   cfg = config.aviuos.tmux;
   extra = import ./plugins.nix { inherit pkgs lib; };
+  tmux = "${config.programs.tmux.package}/bin/tmux";
+
+  # The UPS's charge and runtime left, from NUT (modules/system/ups), e.g.
+  # "󰚥 UPS 100% 31m": green on mains, yellow charging, red on battery.
+  upsStatus = pkgs.writeShellScript "tmux-ups-status" ''
+    vars=$(${config.power.ups.package}/bin/upsc ${config.aviuos.ups.name}@localhost 2>/dev/null) || exit 0
+    get() { printf '%s\n' "$vars" | ${pkgs.gnused}/bin/sed -n "s/^$1: //p"; }
+    charge=$(get battery.charge)
+    runtime=$(get battery.runtime)
+    status=$(get ups.status)
+    [ -n "$charge" ] || exit 0
+
+    colour() { ${tmux} show -gqv "@thm_$1"; }
+    case " $status " in
+      *" OB "*)   fg=$(colour red);    icon=󰂃 ;;  # on battery
+      *" CHRG "*) fg=$(colour yellow); icon=󰂄 ;;  # charging
+      *)          fg=$(colour green);  icon=󰚥 ;;  # on mains
+    esac
+
+    left=""
+    runtime=''${runtime%%.*}
+    if [ -n "$runtime" ]; then
+      m=$((runtime / 60))
+      if [ "$m" -ge 60 ]; then left=" $((m / 60))h$((m % 60))m"; else left=" ''${m}m"; fi
+    fi
+    printf '#[fg=%s] %s UPS %s%%%s ' "$fg" "$icon" "''${charge%%.*}" "$left"
+  '';
+
+  separator = ''set -ga status-right "#[bg=#{@thm_bg},fg=#{@thm_overlay_0}, none]│"'';
+
+  # The power section of the status bar: the UPS when this machine has one,
+  # otherwise the battery on machines that have one (checked when tmux
+  # starts), otherwise nothing.
+  power =
+    if config.aviuos.ups.enable then ''
+      ${separator}
+      set -ga status-right "#(${upsStatus})"
+    '' else ''
+      if-shell 'ls /sys/class/power_supply/BAT* >/dev/null 2>&1' {
+        ${separator}
+        set -ga status-right '#{battery_status_bg} #{battery_icon} #{battery_percentage} #{battery_remain} '
+      }
+    '';
+
+  look = builtins.replaceStrings
+    [ "# @power@ (replaced by default.nix: the UPS, else a battery, else nothing)\n" ]
+    [ power ]
+    (builtins.readFile ./look.conf);
 in
 {
   options.aviuos.tmux = {
@@ -33,7 +82,7 @@ in
         + lib.optionalString config.programs.zsh.enable ''
           set-option -g default-shell /run/current-system/sw/bin/zsh
         ''
-        + builtins.readFile ./look.conf;
+        + look;
 
       # Catppuccin first: the others draw with its colours.
       plugins = (with pkgs.tmuxPlugins; [
