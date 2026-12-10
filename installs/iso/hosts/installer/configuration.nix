@@ -190,7 +190,19 @@ let
     && lib.hasInfix "/modules/${dir}/" (lib.head o.enable.declarations)
     && !(lib.elem name hiddenFeatures)) tOpts;
 
-  systemFeatures = lib.mapAttrsToList (n: o: feature [ n ] o) (modulesIn "system");
+  # Settings shown under an item while it's ticked, by item id. Each is an
+  # option under aviuos that the page records in aviuos_choices.
+  #   time: { option, label, default }   an hour and minute ("04:00")
+  itemSettings = {
+    autoUpdate.time = {
+      option  = "autoUpdate.time";
+      label   = "Every night at";
+      default = tCfg.autoUpdate.time;
+    };
+  };
+
+  systemFeatures = lib.mapAttrsToList (n: o: feature [ n ] o // (itemSettings.${n} or { }))
+    (modulesIn "system");
   sectionOf = f: lib.findFirst (s: lib.elem f.id moduleSections.${s}) "Other"
     (lib.attrNames moduleSections);
 

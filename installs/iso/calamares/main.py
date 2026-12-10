@@ -18,6 +18,7 @@
 import importlib.util
 import json
 import os
+import re
 import subprocess
 import tempfile
 
@@ -54,7 +55,8 @@ def page_answers(gs, key, valid):
     """One of the "Features" page's answers from globalstorage, as
     {option path under aviuos: value}: aviuos_features holds booleans
     ({"graphics.nvidia": True}), aviuos_choices names
-    ({"features.browsers.selected": "firefox"}). Anything malformed is
+    ({"features.browsers.selected": "firefox"}) or times
+    ({"autoUpdate.time": "04:00"}). Anything malformed is
     dropped rather than written into the machine's config."""
     try:
         raw = json.loads(gs.value(key) or "{}")
@@ -74,7 +76,9 @@ def is_bool(v):
 
 
 def is_name(v):
-    return isinstance(v, str) and v.isidentifier()
+    """A choice: a name ("firefox") or a time of day ("04:00")."""
+    return isinstance(v, str) and (
+        v.isidentifier() or re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", v) is not None)
 
 
 def machine_settings(gs):

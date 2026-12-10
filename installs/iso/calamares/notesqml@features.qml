@@ -11,7 +11,8 @@ import org.kde.kirigami as Kirigami
 //
 //   [{ name, kind, id?, default?, description?,
 //      defaultChoice?: { option, label, default },
-//      items: [{ id, title, description, default, standard? }] }]
+//      items: [{ id, title, description, default, standard?,
+//                time?: { option, label, default } }] }]
 //
 // kind "single" (Hardware) is a radio group, "multi" a list of checkboxes,
 // and "feature" one features/<name>: a tick for its standard set that
@@ -19,7 +20,9 @@ import org.kde.kirigami as Kirigami
 // under aviuos ("graphics.nvidia", "features.gaming.steam"); the Generic PC
 // radio has id "" and enables nothing. A feature with a defaultChoice (Web
 // browsers) also asks which of its ticked apps is the default, and sets the
-// string option defaultChoice.option to that app's name.
+// string option defaultChoice.option to that app's name. An item with a
+// `time` (Automatic updates) shows an hour and minute picker while it's
+// ticked, and sets the string option time.option to "HH:MM".
 //
 // A feature counts as on only while every one of its standard apps is
 // ticked. Untick one and the feature is recorded off, with the apps still
@@ -119,6 +122,21 @@ Page {
         save();
     }
 
+    // Times picked on the page ("HH:MM"), by item id; the item's default
+    // until changed.
+    property var times: ({})
+
+    function timeFor(item) {
+        return (revision >= 0 && times[item.id]) || item.time["default"];
+    }
+
+    function setTime(item, hour, minute) {
+        function two(n) { return (n < 10 ? "0" : "") + n; }
+        times[item.id] = two(hour) + ":" + two(minute);
+        revision++;
+        save();
+    }
+
     function save() {
         var features = {};
         var choices = {};
@@ -143,6 +161,7 @@ Page {
                 for (var j = 0; j < section.items.length; j++) {
                     var item = section.items[j];
                     if (item.id !== "") features[item.id] = on[item.id];
+                    if (item.time && on[item.id]) choices[item.time.option] = timeFor(item);
                 }
             }
         }
@@ -263,6 +282,45 @@ Page {
                                 wrapMode: Text.WordWrap
                                 opacity: 0.75
                                 text: modelData.description
+                            }
+
+                            // "Every night at [04] : [00]", while ticked.
+                            RowLayout {
+                                id: timeRow
+                                property var item: modelData
+                                visible: !!item.time && page.isOn(item.id)
+                                Layout.leftMargin: Kirigami.Units.gridUnit * 2
+
+                                Label { text: timeRow.item.time ? timeRow.item.time.label : "" }
+                                ComboBox {
+                                    id: hourBox
+                                    model: 24
+                                    displayText: (currentIndex < 10 ? "0" : "") + currentIndex
+                                    delegate: ItemDelegate {
+                                        width: hourBox.width
+                                        text: (index < 10 ? "0" : "") + index
+                                    }
+                                    currentIndex: timeRow.item.time
+                                        ? parseInt(page.timeFor(timeRow.item).split(":")[0], 10) : 0
+                                    onActivated: function (index) {
+                                        page.setTime(timeRow.item, index, minuteBox.currentIndex * 5);
+                                    }
+                                }
+                                Label { text: ":" }
+                                ComboBox {
+                                    id: minuteBox
+                                    model: 12   // every 5 minutes
+                                    displayText: (currentIndex < 2 ? "0" : "") + currentIndex * 5
+                                    delegate: ItemDelegate {
+                                        width: minuteBox.width
+                                        text: (index < 2 ? "0" : "") + index * 5
+                                    }
+                                    currentIndex: timeRow.item.time
+                                        ? Math.floor(parseInt(page.timeFor(timeRow.item).split(":")[1], 10) / 5) : 0
+                                    onActivated: function (index) {
+                                        page.setTime(timeRow.item, hourBox.currentIndex, index * 5);
+                                    }
+                                }
                             }
                         }
                     }
