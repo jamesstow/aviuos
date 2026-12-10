@@ -478,6 +478,11 @@ in
   isoImage.volumeID = lib.mkForce
     "nixos-graphical-${config.system.nixos.release}-${pkgs.stdenv.hostPlatform.uname.processor}";
 
+  # The file is ours, though: aviuos-<version>-<platform>.iso rather than
+  # nixos-plasma6-<version>-<platform>.iso.
+  image.baseName = lib.mkForce
+    "aviuos-${config.system.nixos.label}-${pkgs.stdenv.hostPlatform.system}";
+
   # The boot menus and splash in the aviuos look rather than NixOS's:
   # GRUB (UEFI) and syslinux (BIOS) menus on the theme's dark background
   # with the logo, and the Plymouth splash with the logo
