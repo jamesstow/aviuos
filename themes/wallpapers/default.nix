@@ -1,9 +1,17 @@
 { pkgs, lib, config, ... }:
 
+# Desktop wallpapers: every one in aviuos.wallpapers.available is installed
+# system-wide (share/wallpapers), so Plasma's wallpaper picker offers them
+# to every user, and aviuos.wallpapers.active is the default. A flake built
+# on aviuos adds its own to `available` (it's an attribute set, so they
+# merge) and picks one as `active`.
+
 let
+  cfg = config.aviuos.wallpapers;
+
   fetch = url: sha256: pkgs.fetchurl { inherit url sha256; };
 
-  wallpapers = {
+  builtin = {
     stranger-things-lite = {
       src = fetch "https://w.wallhaven.cc/full/e8/wallhaven-e8wrrr.jpg"
                   "1hndd0lvpk042b0s2x9gxi5znwbisrc2pdqmr95rmdjzj258r6iw";
@@ -46,26 +54,41 @@ let
     };
   };
 
-  names = builtins.attrNames wallpapers;
+  # share/wallpapers/<name>.<ext> for each, where Plasma looks.
+  installed = pkgs.runCommand "aviuos-wallpapers" { } (''
+    mkdir -p $out/share/wallpapers
+  '' + lib.concatStrings (lib.mapAttrsToList (name: w: ''
+    ln -s ${w.src} $out/share/wallpapers/${name}.${w.ext}
+  '') cfg.available));
 in
 {
   options.aviuos.wallpapers = {
+    available = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        options = {
+          src = lib.mkOption { type = lib.types.path; description = "The image."; };
+          ext = lib.mkOption { type = lib.types.str; description = "Its file extension (png, jpg, ...)."; };
+        };
+      });
+      default     = builtin;
+      description = "The wallpapers to install, by name. Adding to this keeps aviuos's own.";
+    };
+
     active = lib.mkOption {
-      type        = lib.types.enum names;
+      type        = lib.types.str;
       default     = "space-couch";
-      description = "Name of the wallpaper to use as the desktop background.";
+      description = "Name of the wallpaper (one of `available`) to use as the desktop background.";
     };
   };
 
   config = {
-    stylix.image = wallpapers.${config.aviuos.wallpapers.active}.src;
-
-    home-manager.sharedModules = [{
-      xdg.dataFile = lib.mapAttrs' (name: w:
-        lib.nameValuePair
-          "wallpapers/${name}.${w.ext}"
-          { source = w.src; }
-      ) wallpapers;
+    assertions = [{
+      assertion = cfg.available ? ${cfg.active};
+      message   = "aviuos.wallpapers.active is ${cfg.active}, which isn't one of aviuos.wallpapers.available: ${lib.concatStringsSep ", " (lib.attrNames cfg.available)}.";
     }];
+
+    stylix.image = cfg.available.${cfg.active}.src;
+
+    environment.systemPackages = [ installed ];
   };
 }
