@@ -74,6 +74,24 @@ Page {
         xhr.send();
     }
 
+    // "" (not shared), "sending", "failed", or the link to the shared key.
+    property string shareState: ""
+
+    // Upload the public key to paste.rs, which answers with its link.
+    function shareKey() {
+        shareState = "sending";
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            var link = xhr.responseText.trim();
+            shareState = (xhr.status === 200 || xhr.status === 201) && link.indexOf("https://") === 0
+                ? link : "failed";
+        };
+        xhr.open("POST", "https://paste.rs");
+        xhr.setRequestHeader("Content-Type", "text/plain");
+        xhr.send(publicKey + "\n");
+    }
+
     function readPublicKey() {
         var xhr = new XMLHttpRequest();
         xhr.onreadystatechange = function () {
@@ -214,10 +232,30 @@ Page {
                         font.family: "monospace"
                         text: page.publicKey !== "" ? page.publicKey : qsTr("(generating a key…)")
                     }
-                    Button {
-                        text: qsTr("Copy key")
-                        enabled: page.publicKey !== ""
-                        onClicked: { keyText.selectAll(); keyText.copy(); keyText.deselect(); }
+                    RowLayout {
+                        Button {
+                            text: qsTr("Copy key")
+                            enabled: page.publicKey !== ""
+                            onClicked: { keyText.selectAll(); keyText.copy(); keyText.deselect(); }
+                        }
+                        // For adding the key from another machine: the public
+                        // key is safe to share (it only checks the private
+                        // half, which stays here), so it can go on a paste
+                        // site and be opened anywhere.
+                        Button {
+                            text: qsTr("Share key as a link")
+                            enabled: page.publicKey !== "" && page.shareState !== "sending"
+                            onClicked: page.shareKey()
+                        }
+                    }
+                    TextField {
+                        Layout.fillWidth: true
+                        visible: page.shareState !== ""
+                        readOnly: true
+                        selectByMouse: true
+                        text: page.shareState === "sending" ? qsTr("Uploading…")
+                            : page.shareState === "failed" ? qsTr("Couldn't upload the key (no internet?); copy it instead.")
+                            : page.shareState
                     }
                 }
 
