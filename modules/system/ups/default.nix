@@ -81,11 +81,19 @@ in
 
     # The driver gives up if the UPS isn't there when it starts (unplugged,
     # or not enumerated yet); keep retrying so it connects when it appears.
+    #
+    # Stopping: nixpkgs' unit has no ExecStop, so systemd just sends SIGTERM,
+    # which usbhid-ups ignored while waiting on the USB device: every
+    # shutdown sat out the full 90s default before it was killed. Stop it
+    # the NUT way, and don't wait long if it still hangs; the driver holds
+    # no state worth saving.
     systemd.services.upsdrv = {
       startLimitIntervalSec = 0;
       serviceConfig = {
         Restart = "on-failure";
         RestartSec = "30s";
+        ExecStop = "${config.power.ups.package}/bin/upsdrvctl -u root stop";
+        TimeoutStopSec = "10s";
       };
     };
 
