@@ -1,0 +1,57 @@
+#compdef rebuild update
+
+# zsh completion for `rebuild` and `update` (see ./default.nix).
+#
+# rebuild passes everything after its own subcommands through to
+# nixos-rebuild, so that part is left to nixos-rebuild's own completion:
+#   rebuild <TAB>              update, iso, help, the nixos-rebuild actions
+#                              (switch, boot, test, ...) and its options
+#   rebuild update <TAB>       the nixos-rebuild actions and options
+#   update <TAB>               the same, since it's short for rebuild update
+#   rebuild iso <TAB>          the usual nix build options
+
+# `update ...` is `rebuild update ...`: complete it as that.
+if [[ $service == update ]]; then
+  words=(rebuild update "${(@)words[2,-1]}")
+  (( CURRENT++ ))
+fi
+
+local -a subcommands=(
+  'update:refresh the base to its latest commit, commit flake.lock, then rebuild'
+  'iso:build the installer ISO'
+  'help:show usage'
+)
+
+if (( CURRENT > 2 )); then
+  case $words[2] in
+    help)
+      return 1
+      ;;
+    iso)
+      # Drop "iso", so _arguments sees only its own arguments.
+      shift words
+      (( CURRENT-- ))
+      _arguments \
+        '(-L --print-build-logs)'{-L,--print-build-logs}'[show full build logs]' \
+        '--show-trace[show a trace on evaluation errors]' \
+        '(-k --keep-going)'{-k,--keep-going}'[keep building what it can after a failure]' \
+        '(-j --max-jobs)'{-j,--max-jobs}'[builds to run at once]:jobs:' \
+        '--cores[cores per build]:cores:' \
+        '--offline[only use what is already downloaded]' \
+        '--refresh[re-fetch inputs instead of using the cache]' \
+        '--rebuild[build again and compare with the existing result]'
+      return
+      ;;
+    update)
+      # Drop "update" and carry on as nixos-rebuild.
+      shift words
+      (( CURRENT-- ))
+      ;;
+  esac
+fi
+
+(( CURRENT == 2 )) && [[ $words[1] == rebuild ]] &&
+  _describe -t subcommands 'rebuild command' subcommands
+
+words[1]=nixos-rebuild
+_nixos-rebuild

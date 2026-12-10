@@ -197,6 +197,8 @@ in
       rebuild
       # `update` is short for `rebuild update`: refresh the base and rebuild.
       (pkgs.writeShellScriptBin "update" ''exec ${rebuild}/bin/rebuild update "$@"'')
+      # Tab completion for both in zsh, picked up from share/zsh/site-functions.
+      (pkgs.writeTextDir "share/zsh/site-functions/_rebuild" (builtins.readFile ./_rebuild))
     ];
   };
 }
