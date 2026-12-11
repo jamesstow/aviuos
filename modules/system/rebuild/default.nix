@@ -12,9 +12,18 @@
 #   rebuild dirty [action]  the same as rebuild, but allows uncommitted changes
 #                           (the generation is labelled -dirty)
 #   update [action]         short for rebuild update
-#   rebuild iso [args]      build the installer ISO (keeping only the newest;
+#   rebuild iso [checkout] [args]
+#                           build the installer ISO (keeping only the newest;
 #                           older builds are removed); extra arguments go to
-#                           nix build
+#                           nix build. With a checkout of another flake built
+#                           like aviuos (one with installs/iso, e.g. wizardOs),
+#                           its ISO instead.
+#   rebuild vm [checkout] [role] [args]
+#                           a disk image of a freshly installed machine (the
+#                           install template; for a role, if the flake has
+#                           roles), copied to ~/<flake>-vm/<name>.qcow2 to boot
+#                           in virt-manager (UEFI). Log in as the template's
+#                           user with password "test".
 #
 # The config is the flake in `flake` (/etc/nix-config on a machine installed
 # from the ISO), at nixosConfigurations.<hostname>. A checkout that isn't
@@ -51,7 +60,8 @@ let
       usage: rebuild [ACTION] [nixos-rebuild args...]   rebuild from this machine's config
              rebuild dirty [ACTION] [args...]           rebuild with uncommitted changes
              rebuild update [ACTION] [args...]          refresh the base, then rebuild
-             rebuild iso [nix build args...]            build the installer ISO
+             rebuild iso [checkout] [nix build args...] build the installer ISO
+             rebuild vm [checkout] [role] [args...]     build a test VM disk image
       ACTION is a nixos-rebuild action: switch (the default), boot, test, build, ...
       EOF
       }
@@ -181,17 +191,59 @@ let
         apply "$@"
       }
 
-      iso() {
-        local src=''${AVIUOS_BASE:-${if cfg.baseCheckout == null then "" else cfg.baseCheckout}}
-        local out=''${REBUILD_ISO_OUT:-$PWD/aviuos-iso}
-        local ref
+      # The flake `rebuild iso` and `rebuild vm` build from: a checkout
+      # given as the first argument (one with installs/iso), else AVIUOS_BASE,
+      # else baseCheckout, else this system's own copy of the base. Sets
+      # src, ref (its installs/iso flake), name (for output paths) and
+      # shifted (how many arguments it took).
+      pick_source() {
+        shifted=0
+        src=""
+        if [ -n "''${1:-}" ] && [ -f "$1/installs/iso/flake.nix" ]; then
+          src=$1
+          shifted=1
+        else
+          src=''${AVIUOS_BASE:-${if cfg.baseCheckout == null then "" else cfg.baseCheckout}}
+        fi
         if [ -n "$src" ]; then
           # A checkout: as a git flake, so it sees exactly the tracked files.
           ref="$(realpath "$src")/installs/iso"
+          name=$(basename "$(realpath "$src")" | tr '[:upper:]' '[:lower:]')
         else
           src=${baseSource}
           ref="path:$src/installs/iso"
+          name=aviuos
         fi
+      }
+
+      vm() {
+        local src ref name shifted
+        pick_source "$@"
+        shift "$shifted"
+        local attr=vm
+        if [ -n "''${1:-}" ] && [[ $1 != -* ]]; then attr="vm-$1"; shift; fi
+
+        local dir=''${REBUILD_VM_OUT:-$HOME/$name-vm}
+        local link
+        link=$(mktemp -u "''${TMPDIR:-/tmp}/rebuild-vm.XXXXXX")
+        echo "rebuild: building the $attr disk image from $src"
+        nix build "$ref#$attr" --no-write-lock-file --out-link "$link" --print-build-logs "$@"
+
+        mkdir -p "$dir"
+        local image="$dir/$attr.qcow2"
+        [ -e "$image" ] && echo "rebuild: replacing $image"
+        install -m644 "$link"/*.qcow2 "$image"
+        rm -f "$link"
+        echo "rebuild: $image"
+        echo "rebuild: in virt-manager: New VM > Import existing disk image > this file;"
+        echo "rebuild: before finishing, tick Customize and set Firmware to UEFI."
+      }
+
+      iso() {
+        local src ref name shifted
+        pick_source "$@"
+        shift "$shifted"
+        local out=''${REBUILD_ISO_OUT:-$PWD/$name-iso}
         echo "rebuild: building the installer ISO from $src"
         nix build "$ref" --no-write-lock-file --out-link "$out" --print-build-logs "$@"
         echo "rebuild: $(ls "$out"/iso/*.iso)"
@@ -217,6 +269,7 @@ let
         update)        shift; update "$@" ;;
         dirty)         shift; REBUILD_ALLOW_DIRTY=1; apply "$@" ;;
         iso)           shift; iso "$@" ;;
+        vm)            shift; vm "$@" ;;
         -h|--help|help) usage ;;
         *)             apply "$@" ;;
       esac

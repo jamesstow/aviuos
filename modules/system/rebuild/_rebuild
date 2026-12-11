@@ -9,7 +9,8 @@
 #   rebuild update <TAB>       the nixos-rebuild actions and options
 #   rebuild dirty <TAB>        the same
 #   update <TAB>               the same, since it's short for rebuild update
-#   rebuild iso <TAB>          the usual nix build options
+#   rebuild iso <TAB>          a checkout (directory), or nix build options
+#   rebuild vm <TAB>           a checkout, then the roles it has, then options
 
 # `update ...` is `rebuild update ...`: complete it as that.
 if [[ $service == update ]]; then
@@ -21,6 +22,7 @@ local -a subcommands=(
   'update:refresh the base to its latest commit, commit flake.lock, then rebuild'
   'dirty:rebuild with uncommitted changes (generation labelled -dirty)'
   'iso:build the installer ISO'
+  'vm:build a test VM disk image of an installed machine'
   'help:show usage'
 )
 
@@ -29,10 +31,24 @@ if (( CURRENT > 2 )); then
     help)
       return 1
       ;;
+    vm)
+      if (( CURRENT == 3 )); then
+        _directories
+        return
+      fi
+      # A role after the checkout: the flake's roles.
+      if (( CURRENT == 4 )) && [[ -f ${~words[3]}/modules/roles/roles.nix ]]; then
+        local -a roles=(${(f)"$(sed -nE 's/^  ([a-z0-9-]+) *=.*/\1/p' ${~words[3]}/modules/roles/roles.nix)"})
+        _describe -t roles role roles
+        return
+      fi
+      return 1
+      ;;
     iso)
       # Drop "iso", so _arguments sees only its own arguments.
       shift words
       (( CURRENT-- ))
+      (( CURRENT == 2 )) && _directories
       _arguments \
         '(-L --print-build-logs)'{-L,--print-build-logs}'[show full build logs]' \
         '--show-trace[show a trace on evaluation errors]' \

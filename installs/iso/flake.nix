@@ -46,8 +46,15 @@
         installer = installer.nixosConfigurations.installer;
       };
 
-      packages.x86_64-linux.default =
-        installer.nixosConfigurations.installer.config.system.build.isoImage;
+      # The ISO, and disk images of an installed machine to test against
+      # (./test-vms.nix; user "user", password "test").
+      packages.x86_64-linux = {
+        default = installer.nixosConfigurations.installer.config.system.build.isoImage;
+      } // import ./test-vms.nix {
+        inherit lib;
+        template = template.nixosConfigurations.machine;
+        user     = "user";
+      };
     };
 
   # Relative to this flake, not an absolute path: needs Nix >= 2.26.
