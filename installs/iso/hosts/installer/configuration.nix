@@ -290,7 +290,16 @@ let
     in if first == text then text else first + ".";
 
   tOpts = installTemplate.options.aviuos;
-  tCfg  = installTemplate.config.aviuos;
+  # The template's aviuos settings for a role (aviuos.installer.roles), or
+  # as it is when there are none: the Features page starts from these.
+  roleConfig = role:
+    if role == "" then installTemplate.config.aviuos
+    else (installTemplate.extendModules {
+      modules = [{ aviuos.role = role; }];
+    }).config.aviuos;
+
+  # The Features page's sections, with their defaults from tCfg.
+  featuresFor = tCfg: let
 
   feature = path: o: {
     id          = lib.concatStringsSep "." path;
@@ -388,7 +397,19 @@ let
       items = byTitle (lib.filter (f: sectionOf f == name) systemFeatures);
     }) sectionOrder);
 
-  featuresJson = pkgs.writeText "aviuos-features.json" (builtins.toJSON features);
+  in features;
+
+  # The roles to offer, in order ([] for none), and the Features page's
+  # sections for each, by role ("" when there are none).
+  roles = lib.sort (a: b: a.order < b.order || (a.order == b.order && a.id < b.id))
+    (lib.mapAttrsToList (id: r: { inherit id; inherit (r) title description order; })
+      installer.roles);
+  featuresByRole =
+    if roles == [ ] then { "" = featuresFor (roleConfig ""); }
+    else lib.listToAttrs (map (r: lib.nameValuePair r.id (featuresFor (roleConfig r.id))) roles);
+
+  featuresJson = pkgs.writeText "aviuos-features.json" (builtins.toJSON featuresByRole);
+  rolesJson    = pkgs.writeText "aviuos-roles.json" (builtins.toJSON roles);
   colors = config.lib.stylix.colors.withHashtag;
 
   # The theme's background colour with the logo centred near the top, for
@@ -490,6 +511,7 @@ in
           substitute "${calamares}/notesqml@features.qml" \
             "$out/share/calamares/branding/nixos/notesqml@features.qml" \
             --replace-fail @features@ "$(cat ${featuresJson})" \
+            --replace-fail @roles@ "$(cat ${rolesJson})" \
             --replace-fail @hardwareFile@ ${hardwareFile}
 
           # aviuos branding: the logo in place of the NixOS one, and the

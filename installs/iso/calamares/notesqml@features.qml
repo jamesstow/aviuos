@@ -37,13 +37,43 @@ import org.kde.kirigami as Kirigami
 // its defaults. They go into globalstorage as two JSON objects:
 //   aviuos_features  {"features.gaming": true, "podman": false, ...}
 //   aviuos_choices   {"features.browsers.selected": "firefox"}
+//
+// Roles: a flake built on aviuos can offer roles (aviuos.installer.roles,
+// e.g. Developer or DevOps). The page then starts with a "What do you do?"
+// choice, and every section's defaults are those of the chosen role: the
+// sections are generated once per role, by role id, and @roles@ is
+// [{ id, title, description }]. Picking a role starts the page again from
+// its defaults (and the detected hardware); the role is recorded too
+// (aviuos_choices {"role": "devops"}). Without roles there's one set of
+// sections, under "".
 
 Page {
     id: page
     width: parent.width
     height: parent.height
 
-    property var sections: @features@
+    property var byRole: @features@
+    property var roles: @roles@
+    property string role: roles.length > 0 ? roles[0].id : ""
+    property var sections: byRole[role]
+
+    // Start from the role's defaults, the detected hardware on top.
+    function resetToDefaults() {
+        on = ({});
+        picked = ({});
+        for (var s = 0; s < sections.length; s++)
+            for (var i = 0; i < sections[s].items.length; i++)
+                on[sections[s].items[i].id] = sections[s].items[i]["default"];
+        revision++;
+    }
+
+    function chooseRole(id) {
+        if (id === role) return;
+        role = id;
+        resetToDefaults();
+        applyDetected(detectedIds);
+        save();
+    }
 
     // Ticked state of every item, by id. QML can't see changes inside a JS
     // object, so bindings that read it also read `revision`, bumped on
@@ -62,9 +92,7 @@ Page {
     }
 
     Component.onCompleted: {
-        for (var s = 0; s < sections.length; s++)
-            for (var i = 0; i < sections[s].items.length; i++)
-                on[sections[s].items[i].id] = sections[s].items[i]["default"];
+        resetToDefaults();
         save();
         readDetected();
     }
@@ -74,6 +102,7 @@ Page {
     // detected model replaces Generic PC; elsewhere they're added. Nothing
     // detected leaves the defaults, so Generic PC.
     property var detected: []
+    property var detectedIds: []
 
     function readDetected() {
         var xhr = new XMLHttpRequest();
@@ -86,6 +115,7 @@ Page {
     }
 
     function applyDetected(ids) {
+        detectedIds = ids;
         var found = [];
         for (var s = 0; s < sections.length; s++) {
             var sec = sections[s];
@@ -214,6 +244,7 @@ Page {
                 }
             }
         }
+        if (role !== "") choices["role"] = role;
         Global.insert("aviuos_features", JSON.stringify(features));
         Global.insert("aviuos_choices", JSON.stringify(choices));
     }
@@ -253,6 +284,37 @@ Page {
                            "changed later in /etc/nix-config.<br/><br/>" +
                            "Apps beyond the standard set are downloaded during the install, " +
                            "so they need an internet connection.")
+            }
+
+            // The role, when the installer offers roles.
+            ColumnLayout {
+                visible: page.roles.length > 0
+                enabled: !page.usingRepo
+                Layout.fillWidth: true
+                spacing: 0
+
+                ButtonGroup { id: roleRadios }
+
+                Kirigami.Heading {
+                    level: 3
+                    text: qsTr("What do you do?")
+                }
+                Label {
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                    text: qsTr("This picks what's ticked below to start with; you can still change any of it.")
+                }
+                Repeater {
+                    model: page.roles
+                    delegate: RadioButton {
+                        ButtonGroup.group: roleRadios
+                        text: modelData.description !== ""
+                            ? modelData.title + " — " + modelData.description
+                            : modelData.title
+                        checked: page.role === modelData.id
+                        onClicked: page.chooseRole(modelData.id)
+                    }
+                }
             }
 
             Repeater {

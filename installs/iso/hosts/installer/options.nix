@@ -77,6 +77,24 @@ in
       '';
     };
 
+    roles = lib.mkOption {
+      type = lib.types.attrsOf (lib.types.submodule {
+        options = {
+          title       = lib.mkOption { type = lib.types.str; description = "As shown in the installer."; };
+          description = lib.mkOption { type = lib.types.str; default = ""; description = "A line about it."; };
+          order       = lib.mkOption { type = lib.types.int; default = 50; description = "Position in the list."; };
+        };
+      });
+      default     = { };
+      description = ''
+        Roles to offer, by the value they set aviuos.role to. When there are
+        any, the installer asks which one before the Features page, which
+        then starts from that role's defaults (the template evaluated with
+        it); the choice is recorded in the machine's features.nix.
+      '';
+      example = { developer = { title = "Developer"; description = "Writes software"; }; };
+    };
+
     templateUser = lib.mkOption {
       type        = lib.types.str;
       default     = "user";
