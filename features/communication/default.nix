@@ -10,6 +10,7 @@ aviuosLib.mkFeature { inherit config lib; } {
 
   apps = {
     slack    = { desktopFile = "slack.desktop"; title = "Slack";    description = "team chat";              default = false; packages = [ pkgs.slack ]; };
+    teams    = { desktopFile = "teams-for-linux.desktop"; title = "Microsoft Teams"; description = "Teams, in an unofficial desktop client"; default = false; packages = [ pkgs.teams-for-linux ]; };
     whatsapp = { desktopFile = "com.github.dagmoller.whatsapp-electron.desktop"; title = "WhatsApp"; description = "desktop client";         default = true; packages = [ pkgs.whatsapp-electron ]; };
   };
 }
