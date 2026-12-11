@@ -70,18 +70,18 @@ aviuosLib.mkFeature { inherit config lib; } {
     };
 
     # Cloud providers' CLIs, and infrastructure as code.
-    aws     = { title = "AWS CLI";          description = "aws, and the Session Manager plugin"; packages = with pkgs; [ awscli2 ssm-session-manager-plugin ]; };
-    azure   = { title = "Azure CLI";        description = "az";                packages = [ pkgs.azure-cli ]; };
-    gcp     = { title = "Google Cloud CLI"; description = "gcloud, gsutil and bq"; packages = [ pkgs.google-cloud-sdk ]; };
-    hetzner = { title = "Hetzner Cloud CLI"; description = "hcloud";           packages = [ pkgs.hcloud ]; };
-    cloud = {
+    aws     = { title = "AWS CLI";          description = "aws, and the Session Manager plugin"; default = true;  packages = with pkgs; [ awscli2 ssm-session-manager-plugin ]; };
+    azure   = { title = "Azure CLI";        description = "az";                                  default = false; packages = [ pkgs.azure-cli ]; };
+    gcp     = { title = "Google Cloud CLI"; description = "gcloud, gsutil and bq";               default = false; packages = [ pkgs.google-cloud-sdk ]; };
+    hetzner = { title = "Hetzner Cloud CLI"; description = "hcloud";                             default = false; packages = [ pkgs.hcloud ]; };
+    iac = {
       title       = "Infrastructure as code";
       description = "Terraform, OpenTofu and Packer";
       packages    = with pkgs; [ terraform opentofu packer ];
     };
-    digitalocean = { title = "DigitalOcean CLI"; description = "doctl";        default = false; packages = [ pkgs.doctl ]; };
-    oracle       = { title = "Oracle Cloud CLI"; description = "oci";          default = false; packages = [ pkgs.oci-cli ]; };
-    fly          = { title = "Fly.io CLI";       description = "flyctl";       default = false; packages = [ pkgs.flyctl ]; };
+    digitalocean = { title = "DigitalOcean CLI"; description = "doctl";                    default = false; packages = [ pkgs.doctl ]; };
+    oracle       = { title = "Oracle Cloud CLI"; description = "oci";                      default = false; packages = [ pkgs.oci-cli ]; };
+    fly          = { title = "Fly.io CLI";       description = "flyctl";                   default = false; packages = [ pkgs.flyctl ]; };
     cloudflare   = { title = "Cloudflare tools"; description = "cloudflared and wrangler"; default = false; packages = with pkgs; [ cloudflared wrangler ]; };
     tracing = {
       title       = "Kernel tracing";
@@ -90,12 +90,17 @@ aviuosLib.mkFeature { inherit config lib; } {
       packages    = with pkgs; [ bpftrace bpftop bpftools ];
     };
     gh         = { title = "GitHub CLI"; description = "gh: pull requests, issues and Actions from the terminal"; default = false; packages = [ pkgs.gh ]; };
-    bruno      = { desktopFile = "bruno.desktop"; title = "Bruno";      description = "API client";                 default = false; packages = [ pkgs.bruno ]; };
-    perforce   = { title = "Perforce";   description = "p4 and P4V";                 default = false; packages = with pkgs; [ p4 p4v ]; };
-    powershell = { title = "PowerShell"; description = "Microsoft's shell";          default = false; packages = [ pkgs.powershell ]; };
-    android    = { title = "Android tools"; description = "adb and fastboot";        default = false; packages = [ pkgs.android-tools ]; };
-    opencode   = { title = "opencode";   description = "open-source coding assistant"; default = false; packages = [ pkgs.opencode ]; };
-    aider      = { title = "aider";      description = "AI pair programming in the terminal"; default = false; packages = [ pkgs.aider-chat-full ]; };
-    remmina    = { desktopFile = "org.remmina.Remmina.desktop"; title = "Remmina"; description = "remote desktop client (RDP, VNC, SSH)"; packages = [ pkgs.remmina ]; };
+    bruno      = { desktopFile = "bruno.desktop"; title = "Bruno"; description = "API client";                    default = false; packages = [ pkgs.bruno ]; };
+    perforce   = { title = "Perforce";   description = "p4 and P4V";                                              default = false; packages = with pkgs; [ p4 p4v ]; };
+    powershell = { title = "PowerShell"; description = "Microsoft's shell";                                       default = false; packages = [ pkgs.powershell ]; };
+    android    = { title = "Android tools"; description = "adb and fastboot";                                     default = false; packages = [ pkgs.android-tools ]; };
+    opencode   = { title = "opencode";   description = "open-source coding assistant";                            default = false; packages = [ pkgs.opencode ]; };
+    aider      = { title = "aider";      description = "AI pair programming in the terminal";                     default = false; packages = [ pkgs.aider-chat-full ]; };
+    remmina    = { 
+      title = "Remmina"; 
+      desktopFile = "org.remmina.Remmina.desktop"; 
+      description = "remote desktop client (RDP, VNC, SSH)"; 
+      packages = [ pkgs.remmina ]; 
+    };
   };
 }
