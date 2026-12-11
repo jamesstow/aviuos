@@ -62,6 +62,13 @@ aviuosLib.mkFeature { inherit config lib; } {
       packages    = with pkgs; [ kubectl k9s kubernetes-helm ];
     };
 
+    plastic = {
+      title       = "Plastic SCM";
+      description = "CLI and GUI apps for unity version control (aka plastic)";
+      default     = false;
+      packages    = with pkgs; [ plasticscm-client-complete ];
+    };
+
     # Cloud providers' CLIs, and infrastructure as code.
     aws     = { title = "AWS CLI";          description = "aws, and the Session Manager plugin"; packages = with pkgs; [ awscli2 ssm-session-manager-plugin ]; };
     azure   = { title = "Azure CLI";        description = "az";                packages = [ pkgs.azure-cli ]; };
