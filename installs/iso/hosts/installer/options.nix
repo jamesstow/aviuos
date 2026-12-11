@@ -95,6 +95,26 @@ in
       example = { developer = { title = "Developer"; description = "Writes software"; }; };
     };
 
+    passwordFromKeyVault = lib.mkOption {
+      type = lib.types.nullOr (lib.types.submodule {
+        options = {
+          organisation = lib.mkOption { type = lib.types.str; description = "Shown on the sign-in button (\"Sign in to <organisation>\")."; };
+          tenantId     = lib.mkOption { type = lib.types.str; description = "Entra ID tenant (directory) ID."; };
+          clientId     = lib.mkOption { type = lib.types.str; description = "The installer's app registration: a public client with Azure Key Vault user_impersonation."; };
+          vaultName    = lib.mkOption { type = lib.types.str; description = "The Key Vault's name (<name>.vault.azure.net)."; };
+          secretName   = lib.mkOption { type = lib.types.str; default = "admin-password-hash"; description = "The secret holding the password hash (mkpasswd -m yescrypt)."; };
+        };
+      });
+      default     = null;
+      description = ''
+        Instead of asking for the user's password, the Users page signs the
+        person installing in to Entra ID (a device code, so their own MFA)
+        and reads a password hash from Azure Key Vault, which becomes the
+        account's password. For a fixed shared account (fixedUser), so no
+        one types or sees it, and the ISO holds no key. Needs internet.
+      '';
+    };
+
     signIn = lib.mkOption {
       type = lib.types.nullOr (lib.types.submodule {
         options = {

@@ -502,6 +502,10 @@ in
           # The install job.
           mkdir -p $out/lib/calamares/modules/aviuos
           cp ${calamares}/module.desc $out/lib/calamares/modules/aviuos/module.desc
+          # After Calamares' users job: the password from Key Vault, if any.
+          mkdir -p $out/lib/calamares/modules/aviuospassword
+          cp ${calamares}/password.desc $out/lib/calamares/modules/aviuospassword/module.desc
+          cp ${calamares}/password.py   $out/lib/calamares/modules/aviuospassword/password.py
           substitute ${calamares}/main.py $out/lib/calamares/modules/aviuos/main.py \
             --replace-fail @aviuosInstall@ ${aviuosInstall}/bin/aviuos-install
 
@@ -559,7 +563,8 @@ in
             > $out/etc/calamares/modules/usersq.conf
           ${fixedUserPresets}
           substitute ${calamares}/usersq.qml $out/share/calamares/branding/nixos/usersq.qml \
-            --replace-fail @signIn@ "$(cat ${pkgs.writeText "aviuos-signin.json" (builtins.toJSON installer.signIn)})"
+            --replace-fail @signIn@ "$(cat ${pkgs.writeText "aviuos-signin.json" (builtins.toJSON installer.signIn)})" \
+            --replace-fail @keyVault@ "$(cat ${pkgs.writeText "aviuos-keyvault.json" (builtins.toJSON installer.passwordFromKeyVault)})"
 
           # Internet is a warning, not a requirement: the ISO installs
           # offline (the base and the standard system are on the disc).
@@ -579,9 +584,10 @@ in
             -e '/^  - packagechooser$/d' \
             -e 's/^  - users$/  - usersq/' \
             -e 's/^  - notesqml@unfree$/  - notesqml@setup\n  - notesqml@features/' \
+            -e '/^  - umount$/i\  - aviuospassword' \
             -e '/^instances:$/a - id:       setup\n  module:   notesqml\n  config:   setup.conf\n- id:       features\n  module:   notesqml\n  config:   features.conf' \
             "$settings"
-          for want in '^  - aviuos$' '^  - notesqml@setup$' '^- id:       setup$' '^  - usersq$' \
+          for want in '^  - aviuos$' '^  - aviuospassword$' '^  - notesqml@setup$' '^- id:       setup$' '^  - usersq$' \
                       '^  - notesqml@features$' '^- id:       features$'; do
             grep -q "$want" "$settings" || { echo "settings.conf patch failed: $want" >&2; exit 1; }
           done

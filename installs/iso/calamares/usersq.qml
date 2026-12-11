@@ -45,6 +45,151 @@ Kirigami.ScrollablePage {
     // hand is never replaced.
     property string githubLogin: ""
 
+    // aviuos: the password from Azure Key Vault (aviuos.installer
+    // passwordFromKeyVault: { organisation, tenantId, clientId, vaultName,
+    // secretName }), or null to ask for one as usual. Signing in uses the
+    // OAuth device code flow: the person installing enters a code at
+    // microsoft.com/devicelogin (on any device, with their usual MFA), this
+    // page waits for the token, reads the secret (a password hash) and keeps
+    // it in globalstorage for the aviuospassword job, which writes it into
+    // the new system after Calamares' users job. That job needs a password
+    // too, so a random one is set here; it never leaves the installer.
+    property var keyVault: @keyVault@
+    property string kvState: "idle"    // idle, waiting, fetching, done, failed
+    property string kvMessage: ""
+    property string kvCode: ""
+    property string kvUri: ""
+    property string kvDeviceCode: ""
+    property string kvAccount: ""
+
+    function formBody(fields) {
+        return Object.keys(fields).map(function (k) {
+            return encodeURIComponent(k) + "=" + encodeURIComponent(fields[k]);
+        }).join("&");
+    }
+
+    function kvPost(url, fields, done) {
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            var body = {};
+            try { body = JSON.parse(xhr.responseText); } catch (e) { }
+            done(xhr.status, body);
+        };
+        xhr.open("POST", url);
+        xhr.setRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+        xhr.send(formBody(fields));
+    }
+
+    function kvFail(message) {
+        _kvPoll.stop();
+        kvState = "failed";
+        kvMessage = message;
+    }
+
+    function kvStart() {
+        Global.insert("aviuos_password_hash", "");
+        kvState = "waiting";
+        kvMessage = qsTr("Asking Microsoft for a sign-in code…");
+        kvCode = "";
+        kvPost("https://login.microsoftonline.com/" + keyVault.tenantId + "/oauth2/v2.0/devicecode", {
+            client_id: keyVault.clientId,
+            scope: "openid profile https://vault.azure.net/user_impersonation"
+        }, function (status, body) {
+            if (status !== 200 || !body.device_code) {
+                kvFail(qsTr("Couldn't start signing in (%1). Is this machine online?")
+                       .arg(body.error_description || status));
+                return;
+            }
+            kvDeviceCode = body.device_code;
+            kvCode = body.user_code;
+            kvUri = body.verification_uri;
+            kvMessage = "";
+            _kvPoll.interval = (body.interval || 5) * 1000;
+            _kvPoll.restart();
+        });
+    }
+
+    // The account in the ID token, to say who signed in.
+    function tokenAccount(idToken) {
+        try {
+            var part = idToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+            while (part.length % 4) part += "=";
+            var claims = JSON.parse(Qt.atob(part));
+            return claims.preferred_username || claims.name || "";
+        } catch (e) { return ""; }
+    }
+
+    function kvRandomPassword() {
+        var chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789";
+        var out = "Aa1!";
+        for (var i = 0; i < 40; i++) out += chars.charAt(Math.floor(Math.random() * chars.length));
+        return out;
+    }
+
+    function kvFetch(token) {
+        kvState = "fetching";
+        kvMessage = qsTr("Signed in. Fetching the administrator password…");
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function () {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            var body = {};
+            try { body = JSON.parse(xhr.responseText); } catch (e) { }
+            if (xhr.status === 403) {
+                kvFail(qsTr("%1 isn't allowed to read the administrator password. Ask for the Key Vault Secrets User role on it.")
+                       .arg(kvAccount || qsTr("This account")));
+                return;
+            }
+            if (xhr.status !== 200 || typeof body.value !== "string" || body.value.charAt(0) !== "$") {
+                kvFail(qsTr("Couldn't read the administrator password from Key Vault (%1).")
+                       .arg((body.error && body.error.message) || xhr.status));
+                return;
+            }
+            Global.insert("aviuos_password_hash", body.value.trim());
+            var password = kvRandomPassword();
+            config.setUserPassword(password);
+            config.setUserPasswordSecondary(password);
+            kvState = "done";
+            kvMessage = kvAccount !== ""
+                ? qsTr("Signed in as %1. The administrator password is set.").arg(kvAccount)
+                : qsTr("The administrator password is set.");
+        };
+        xhr.open("GET", "https://" + keyVault.vaultName.toLowerCase() + ".vault.azure.net/secrets/" +
+                 keyVault.secretName + "?api-version=7.4");
+        xhr.setRequestHeader("Authorization", "Bearer " + token);
+        xhr.send();
+    }
+
+    Timer {
+        id: _kvPoll
+        repeat: true
+        onTriggered: {
+            if (page.kvState !== "waiting") { stop(); return; }
+            page.kvPost("https://login.microsoftonline.com/" + page.keyVault.tenantId + "/oauth2/v2.0/token", {
+                grant_type: "urn:ietf:params:oauth:grant-type:device_code",
+                client_id: page.keyVault.clientId,
+                device_code: page.kvDeviceCode
+            }, function (status, body) {
+                if (page.kvState !== "waiting") return;
+                if (status === 200 && body.access_token) {
+                    _kvPoll.stop();
+                    page.kvAccount = page.tokenAccount(body.id_token || "");
+                    page.kvFetch(body.access_token);
+                } else if (body.error === "authorization_pending") {
+                    // Still waiting for them.
+                } else if (body.error === "slow_down") {
+                    _kvPoll.interval += 5000;
+                } else if (body.error === "expired_token") {
+                    page.kvFail(qsTr("The code expired. Sign in again for a new one."));
+                } else if (body.error === "authorization_declined") {
+                    page.kvFail(qsTr("Sign-in was cancelled."));
+                } else {
+                    page.kvFail(qsTr("Signing in failed: %1").arg(body.error_description || body.error || status));
+                }
+            });
+        }
+    }
+
     // aviuos: the account of the person the machine is for, when the ISO
     // asks (aviuos.installer.signIn: { label, placeholder, domains }), or null.
     property var signIn: @signIn@
@@ -336,9 +481,57 @@ Kirigami.ScrollablePage {
             text: qsTr("localhost is not allowed as hostname.")
         }
 
+        // aviuos: the password from Key Vault, in place of choosing one.
         Column {
             Layout.fillWidth: true
             spacing: Kirigami.Units.smallSpacing
+            visible: page.keyVault !== null
+
+            Label {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: qsTr("The administrator password comes from %1. Sign in with your %1 account " +
+                           "to set it; this needs an internet connection.")
+                      .arg(page.keyVault !== null ? page.keyVault.organisation : "")
+            }
+            Button {
+                visible: page.kvState === "idle" || page.kvState === "failed"
+                text: qsTr("Sign in to %1").arg(page.keyVault !== null ? page.keyVault.organisation : "")
+                onClicked: page.kvStart()
+            }
+            Label {
+                visible: page.kvState === "waiting" && page.kvCode !== ""
+                width: parent.width
+                wrapMode: Text.WordWrap
+                textFormat: Text.StyledText
+                text: qsTr("On your phone or another computer, go to <b>%1</b> and enter this code:")
+                      .arg(page.kvUri)
+            }
+            TextEdit {
+                visible: page.kvState === "waiting" && page.kvCode !== ""
+                readOnly: true
+                selectByMouse: true
+                font.pointSize: 22
+                font.bold: true
+                font.family: "monospace"
+                color: Kirigami.Theme.textColor
+                text: page.kvCode
+            }
+            Label {
+                visible: page.kvMessage !== ""
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: page.kvState === "failed" ? Kirigami.Theme.negativeTextColor
+                     : page.kvState === "done" ? Kirigami.Theme.positiveTextColor
+                     : Kirigami.Theme.textColor
+                text: page.kvMessage
+            }
+        }
+
+        Column {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            visible: page.keyVault === null
 
             Label {
                 width: parent.width
