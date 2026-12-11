@@ -137,9 +137,10 @@ let
 
       # The user from the template, unless the repository has them already.
       add_user() {
+        ${lib.optionalString (installer.templateUser == null) "return 0"}
         [ -e "$repo/users/$user" ] && return 0
         mkdir -p "$repo/users"
-        cp -rT --no-preserve=mode,ownership ${template}/users/${installer.templateUser} "$repo/users/$user"
+        cp -rT --no-preserve=mode,ownership ${template}/users/${toString installer.templateUser} "$repo/users/$user"
         jq '{ username, fullname, stateVersion }' "$machine" > "$repo/users/$user/user.json"
       }
 

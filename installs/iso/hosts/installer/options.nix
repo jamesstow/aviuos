@@ -96,9 +96,14 @@ in
     };
 
     templateUser = lib.mkOption {
-      type        = lib.types.str;
+      type        = lib.types.nullOr lib.types.str;
       default     = "user";
-      description = "The user directory in the template (users/<templateUser>), renamed to the installed user.";
+      description = ''
+        The user directory in the template (users/<templateUser>), renamed
+        to the installed user; null when the template has none (the
+        account comes from the flake's own modules, and gets no
+        home-manager config).
+      '';
     };
   };
 }
