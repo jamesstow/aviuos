@@ -95,40 +95,44 @@ in
       example = { developer = { title = "Developer"; description = "Writes software"; }; };
     };
 
-    passwordFromKeyVault = lib.mkOption {
-      type = lib.types.nullOr (lib.types.submodule {
-        options = {
-          organisation = lib.mkOption { type = lib.types.str; description = "Shown on the sign-in button (\"Sign in to <organisation>\")."; };
-          tenantId     = lib.mkOption { type = lib.types.str; description = "Entra ID tenant (directory) ID."; };
-          clientId     = lib.mkOption { type = lib.types.str; description = "The installer's app registration: a public client with Azure Key Vault user_impersonation."; };
-          vaultName    = lib.mkOption { type = lib.types.str; description = "The Key Vault's name (<name>.vault.azure.net)."; };
-          secretName   = lib.mkOption { type = lib.types.str; default = "admin-password-hash"; description = "The secret holding the password hash (mkpasswd -m yescrypt)."; };
+    usersPage = {
+      askPassword = lib.mkOption {
+        type        = lib.types.bool;
+        default     = true;
+        description = ''
+          Whether the Users page asks for the user's password. A flake that
+          sets it another way (with usersPage.qml and an extraJobs job)
+          turns this off; its QML must then give Calamares a password
+          (config.setUserPassword / setUserPasswordSecondary) for the page
+          to be complete.
+        '';
+      };
+      qml = {
+        page = lib.mkOption {
+          type        = lib.types.lines;
+          default     = "";
+          description = "QML added to the Users page itself (id: page): properties, functions, timers.";
         };
-      });
-      default     = null;
-      description = ''
-        Instead of asking for the user's password, the Users page signs the
-        person installing in to Entra ID (a device code, so their own MFA)
-        and reads a password hash from Azure Key Vault, which becomes the
-        account's password. For a fixed shared account (fixedUser), so no
-        one types or sees it, and the ISO holds no key. Needs internet.
-      '';
+        form = lib.mkOption {
+          type        = lib.types.lines;
+          default     = "";
+          description = "QML items added at the top of the Users page's form.";
+        };
+      };
     };
 
-    signIn = lib.mkOption {
-      type = lib.types.nullOr (lib.types.submodule {
+    extraJobs = lib.mkOption {
+      type = lib.types.listOf (lib.types.submodule {
         options = {
-          label       = lib.mkOption { type = lib.types.str; description = "The question, on the Users page."; };
-          placeholder = lib.mkOption { type = lib.types.str; default = ""; description = "Example answer, shown greyed in the empty field."; };
-          domains     = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; description = "Email domains accepted; any when empty."; };
+          name = lib.mkOption { type = lib.types.str; description = "The Calamares module name (as in its module.desc)."; };
+          src  = lib.mkOption { type = lib.types.path; description = "A directory with the job's module.desc and script."; };
         };
       });
-      default     = null;
+      default     = [ ];
       description = ''
-        Ask on the Users page for the email account of the person the
-        machine is for (e.g. their Entra ID sign-in), recorded in the
-        machine's machine.json as signIn ("" when left empty). What it's
-        for is up to the flake: wizardOs puts it on the login screen.
+        Calamares job modules of a flake built on aviuos, run in order after
+        the users job (the account exists by then) and before unmounting
+        the new system.
       '';
     };
 
