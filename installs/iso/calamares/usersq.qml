@@ -25,6 +25,7 @@ import org.kde.kirigami as Kirigami
 import QtQuick.Window
 
 Kirigami.ScrollablePage {
+    id: page
     // You can hard-code a color here, or bind to a Kirigami theme color,
     // or use a color from Calamares branding, or ..
     readonly property color unfilledFieldColor: "#FBFBFB" //Kirigami.Theme.backgroundColor
@@ -43,6 +44,19 @@ Kirigami.ScrollablePage {
     // The login name this page filled in from GitHub, so a login typed by
     // hand is never replaced.
     property string githubLogin: ""
+
+    // aviuos: the account of the person the machine is for, when the ISO
+    // asks (aviuos.installer.signIn: { label, placeholder, domains }), or null.
+    property var signIn: @signIn@
+
+    function signInValid(text) {
+        var email = text.trim().toLowerCase();
+        if (email === "") return true;
+        if (!/^[a-z0-9._%+'-]+@[a-z0-9.-]+\.[a-z]{2,}$/.test(email)) return false;
+        return signIn.domains.length === 0 || signIn.domains.some(function (d) {
+            return email.endsWith("@" + d.toLowerCase());
+        });
+    }
 
     function githubChanged(name) {
         Global.insert("aviuos_github", name);
@@ -90,6 +104,36 @@ Kirigami.ScrollablePage {
     ColumnLayout {
         id: _formLayout
         spacing: Kirigami.Units.smallSpacing
+
+        // aviuos: the person the machine is for (aviuos.installer.signIn).
+        Column {
+            Layout.fillWidth: true
+            spacing: Kirigami.Units.smallSpacing
+            visible: page.signIn !== null
+
+            Label {
+                width: parent.width
+                wrapMode: Text.WordWrap
+                text: page.signIn !== null ? page.signIn.label : ""
+            }
+            TextField {
+                id: _signInField
+                width: parent.width
+                placeholderText: page.signIn !== null ? page.signIn.placeholder : ""
+                inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
+                onTextChanged: Global.insert("aviuos_signin",
+                    page.signIn !== null && page.signInValid(text) ? text.trim().toLowerCase() : "")
+            }
+            Label {
+                visible: page.signIn !== null && !page.signInValid(_signInField.text)
+                width: parent.width
+                wrapMode: Text.WordWrap
+                color: Kirigami.Theme.negativeTextColor
+                text: page.signIn !== null && page.signIn.domains.length > 0
+                    ? qsTr("Use an address at %1.").arg(page.signIn.domains.join(qsTr(" or ")))
+                    : qsTr("That isn't an email address.")
+            }
+        }
 
         // aviuos: the GitHub account. Hidden when the login is fixed
         // (aviuos.installer.fixedUser: a single admin account).

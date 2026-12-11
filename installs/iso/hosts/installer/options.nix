@@ -95,6 +95,23 @@ in
       example = { developer = { title = "Developer"; description = "Writes software"; }; };
     };
 
+    signIn = lib.mkOption {
+      type = lib.types.nullOr (lib.types.submodule {
+        options = {
+          label       = lib.mkOption { type = lib.types.str; description = "The question, on the Users page."; };
+          placeholder = lib.mkOption { type = lib.types.str; default = ""; description = "Example answer, shown greyed in the empty field."; };
+          domains     = lib.mkOption { type = lib.types.listOf lib.types.str; default = [ ]; description = "Email domains accepted; any when empty."; };
+        };
+      });
+      default     = null;
+      description = ''
+        Ask on the Users page for the email account of the person the
+        machine is for (e.g. their Entra ID sign-in), recorded in the
+        machine's machine.json as signIn ("" when left empty). What it's
+        for is up to the flake: wizardOs puts it on the login screen.
+      '';
+    };
+
     templateUser = lib.mkOption {
       type        = lib.types.nullOr lib.types.str;
       default     = "user";

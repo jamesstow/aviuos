@@ -138,6 +138,16 @@ def features_nix(features, choices):
     return "\n".join(lines)
 
 
+EMAIL = re.compile(r"^[A-Za-z0-9._%+'-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
+
+
+def sign_in(gs):
+    """The account asked for on the Users page (aviuos.installer.signIn),
+    lower-cased, or "" when it wasn't asked or isn't an email address."""
+    email = (gs.value("aviuos_signin") or "").strip().lower()
+    return email if EMAIL.match(email) else ""
+
+
 def machine_settings(gs):
     """The installer's answers, as written to installs/<hostname>/machine.json."""
     bootloader = gs.value("bootLoader")
@@ -180,6 +190,7 @@ def machine_settings(gs):
         "firmware": "efi" if gs.value("firmwareType") == "efi" else "bios",
         "bootDevice": "nodev" if bootloader is None else bootloader["installPath"],
         "encryptedSwap": encrypted_swap,
+        "signIn": sign_in(gs),
         "stateVersion": ".".join(version.split(".")[:2])[:5],
     }
 

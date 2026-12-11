@@ -137,11 +137,15 @@ let
 
       # The user from the template, unless the repository has them already.
       add_user() {
-        ${lib.optionalString (installer.templateUser == null) "return 0"}
+      ${if installer.templateUser == null then ''
+        # No accounts in this template's config (templateUser = null).
+        :
+      '' else ''
         [ -e "$repo/users/$user" ] && return 0
         mkdir -p "$repo/users"
-        cp -rT --no-preserve=mode,ownership ${template}/users/${toString installer.templateUser} "$repo/users/$user"
+        cp -rT --no-preserve=mode,ownership ${template}/users/${installer.templateUser} "$repo/users/$user"
         jq '{ username, fullname, stateVersion }' "$machine" > "$repo/users/$user/user.json"
+      ''}
       }
 
       if [ -z "$url" ]; then
@@ -554,7 +558,8 @@ in
           { cat $out/etc/calamares/modules/users.conf; echo; echo "qmlSearch: branding"; } \
             > $out/etc/calamares/modules/usersq.conf
           ${fixedUserPresets}
-          cp ${calamares}/usersq.qml $out/share/calamares/branding/nixos/usersq.qml
+          substitute ${calamares}/usersq.qml $out/share/calamares/branding/nixos/usersq.qml \
+            --replace-fail @signIn@ "$(cat ${pkgs.writeText "aviuos-signin.json" (builtins.toJSON installer.signIn)})"
 
           # Internet is a warning, not a requirement: the ISO installs
           # offline (the base and the standard system are on the disc).
